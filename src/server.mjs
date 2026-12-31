@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createShop } from './shop.mjs';
+import { createShop, visitorAddress } from './shop.mjs';
 import { sprites, local } from './driver.mjs';
 import { githubGet, askClerk } from './connectors.mjs';
 import { nightRun } from './nightly.mjs';
@@ -25,8 +25,8 @@ files.set('/', files.get('/index.html'));
 
 const HEAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
 const json = (res, status, body) => { res.writeHead(status, { ...HEAD, 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
-// Only the platform's own header is trusted for the visitor's address, and only on a Sprite.
-const address = req => (onSprite && (req.headers['fly-client-ip'] || String(req.headers['x-forwarded-for'] || '').split(',')[0].trim())) || req.socket.remoteAddress;
+// Only the one header the Sprite proxy really sets is trusted (CLIENT_IP_HEADER), and only on a Sprite.
+const address = req => visitorAddress(req.headers, req.socket.remoteAddress, onSprite ? process.env.CLIENT_IP_HEADER : '');
 
 const server = http.createServer(async (req, res) => {
   try {

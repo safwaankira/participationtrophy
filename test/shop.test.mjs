@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createShop, FIX } from '../src/shop.mjs';
+import { createShop, FIX, visitorAddress } from '../src/shop.mjs';
 import { publicGitHub } from '../src/connectors.mjs';
 import { nightRun } from '../src/nightly.mjs';
 import { ORDER } from '../src/verdict.mjs';
@@ -141,3 +141,16 @@ test('the night shift notices what changed', async () => {
 });
 
 test('every finding has a fix', () => { for (const r of ORDER) assert.ok(FIX[r], r); });
+
+test('visitor address trusts only the one configured header, and only its last entry', () => {
+  const sock = '10.1.2.3';
+  // nothing configured: headers a visitor can type are ignored
+  assert.equal(visitorAddress({ 'x-forwarded-for': '1.1.1.1', 'fly-client-ip': '2.2.2.2' }, sock, ''), sock);
+  // configured: a proxy that appends puts the real address last, so a typed first entry changes nothing
+  assert.equal(visitorAddress({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9' }, sock, 'x-forwarded-for'), '203.0.113.9');
+  assert.equal(visitorAddress({ 'x-forwarded-for': '6.6.6.6, 203.0.113.9' }, sock, 'X-Forwarded-For'), '203.0.113.9');
+  // other headers stay ignored, a missing or repeated header falls back to the socket
+  assert.equal(visitorAddress({ 'fly-client-ip': '2.2.2.2' }, sock, 'x-forwarded-for'), sock);
+  assert.equal(visitorAddress({ 'x-forwarded-for': ['1.1.1.1', '2.2.2.2'] }, sock, 'x-forwarded-for'), sock);
+  assert.equal(visitorAddress({ 'x-forwarded-for': ' , ' }, sock, 'x-forwarded-for'), sock);
+});

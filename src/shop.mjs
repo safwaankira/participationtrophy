@@ -20,7 +20,21 @@ export const FIX = {
   one_day_build: 'Send a working version early, then keep improving it.',
   made_up_user: 'Show one real person using it.',
   unproven_claim: 'Put the test or the data right under the claim.',
+  sideways_scroll: 'Open it on a phone and stop it sliding sideways.',
+  default_title: 'Give the browser tab a real name.',
+  no_preview: 'Add a preview image so the link shows something when shared.',
 };
+
+/** The visitor's address. Only `trusted` (one header name, set by whoever runs the proxy) is
+ *  believed, and only its last entry, which the proxy itself wrote. Anything else a visitor can
+ *  type, so without a trusted header the socket's address is used. */
+export function visitorAddress(headers, socketAddress, trusted) {
+  const name = String(trusted || '').trim().toLowerCase();
+  const v = name ? headers[name] : undefined;
+  if (typeof v !== 'string') return socketAddress;
+  const last = v.split(',').map(s => s.trim()).filter(Boolean).at(-1);
+  return last || socketAddress;
+}
 
 export function createShop({ driver, github, ask = null, scorer, scorerName = 'word overlap', dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
   const L = { ...LIMITS, ...limits };
