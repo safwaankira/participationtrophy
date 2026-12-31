@@ -40,7 +40,7 @@ I ran the judge on 100 strangers' public demos and checked its findings by eye. 
 
 ## What it checks
 
-In this order: page broken, locked door, slow twice in a row, too much to read, dead links, no live page, built in a day, made-up users, claims with no proof, slides sideways on a phone, default page title, no preview image. The exact limits are in `src/verdict.mjs`. When it can't tell, it says so.
+In this order: "page broken", "locked door", "slow twice in a row", "too much to read", "dead links", "no live page", "built in a day", "made-up users", "claims with no proof", "slides sideways on a phone", "default page title", "no preview image". The exact limits are in `src/verdict.mjs`. When it can't tell, it says so.
 
 ## Limits
 
