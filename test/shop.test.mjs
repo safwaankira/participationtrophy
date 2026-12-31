@@ -211,6 +211,18 @@ test('the engraving asks deepseek-v4-pro for three options as JSON without think
   assert.ok(deepseekCost({ prompt_tokens: 500, completion_tokens: 50 }) > 0, 'without the cache split every prompt token counts as a miss');
 });
 
+test('by default the model is asked for three clerk lines only, and told not to describe the page beyond the finding', async () => {
+  let sent;
+  const fetchImpl = async (u, o) => { sent = JSON.parse(o.body); return new Response(JSON.stringify({
+    choices: [{ message: { content: '{"options":["It answered 500. The page should have stayed in bed.","b","c"]}' } }], usage: {} }), { status: 200 }); };
+  const r = await askClerk({ reason: 'broken_page', say: 's', evidence: {}, title: 't' }, { connection: 'ds', fetchImpl });
+  const sys = sent.messages[0].content;
+  assert.match(sys, /\{"options":\["\.\.\.","\.\.\.","\.\.\."\]\}/);
+  assert.doesNotMatch(sys, /award/i);
+  assert.match(sys, /Say nothing about how the page behaves beyond what the finding says/);
+  assert.equal(r.options[0].clerk, 'It answered 500. The page should have stayed in bed.');
+});
+
 test('a model timeout is treated like no credit, but only for 10 minutes', async () => {
   let t = 1_800_000_000_000, asked = 0;
   const ask = async () => { asked++; throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); };

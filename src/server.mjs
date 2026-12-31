@@ -19,9 +19,10 @@ const accuracy = () => { try { return { accuracy: JSON.parse(fs.readFileSync(acc
 // Pinecone through the Sprites connector, only on the Sprite (the gateway answers nowhere else).
 const matcher = onSprite && process.env.PINECONE_CONNECTION ? createMatcher({ base: `http://sprite.internal/v1/gateway/pinecone/${process.env.PINECONE_CONNECTION}`, flops: book }) : null;
 // The model is asked only when a connector is configured, so the page can say who writes the engraving.
-// ENGRAVE=off|clerk|both: what the model may write. off (default): written lines only.
-const ENGRAVE = ['off', 'clerk', 'both'].includes(process.env.ENGRAVE) ? process.env.ENGRAVE : 'off';
-const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(), ask: process.env.DEEPSEEK_CONNECTION && ENGRAVE !== 'off' ? askClerk : null, engrave: ENGRAVE, matcher, dataDir, flops: book });
+// ENGRAVE=off|clerk|both: what the model may write. clerk (default): only the clerk's line.
+const ENGRAVE = ['off', 'clerk', 'both'].includes(process.env.ENGRAVE) ? process.env.ENGRAVE : 'clerk';
+const ask = process.env.DEEPSEEK_CONNECTION && ENGRAVE !== 'off' ? input => askClerk(input, { want: ENGRAVE }) : null;
+const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(), ask, engrave: ENGRAVE, matcher, dataDir, flops: book });
 
 const nightKey = Buffer.from(randomBytes(24).toString('hex'));
 fs.writeFileSync(path.join(dataDir, 'night.key'), nightKey, { mode: 0o600 });

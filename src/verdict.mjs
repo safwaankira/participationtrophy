@@ -184,6 +184,27 @@ function flatten(v, out = []) {
   return out;
 }
 
+// Tone examples shown to the model for the clerk's line. A candidate that repeats one is not used.
+export const CLERK_EXAMPLES = [
+  'It answered 404. I have engraved plaques for better error pages.',
+  "Judges don't sign in. They leave.",
+  'Nobody reads that many before they see it work.',
+];
+const words = s => String(s || '').toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{N}' ]+/gu, ' ').split(/\s+/).filter(Boolean);
+/** True when a line equals a style example once normalised, or shares over 70% of its words with one
+ *  (counted against the shorter of the two). */
+export function copiesExample(line, examples = CLERK_EXAMPLES) {
+  const a = words(line);
+  if (!a.length) return false;
+  return examples.some(ex => {
+    const b = words(ex);
+    if (a.join(' ') === b.join(' ')) return true;
+    const A = new Set(a), B = new Set(b);
+    let both = 0; for (const w of A) if (B.has(w)) both++;
+    return both / Math.min(A.size, B.size) > 0.7;
+  });
+}
+
 /**
  * Reject model text that invents things. evidence: any object (finding evidence, say lines,
  * the flop). opts: {max, title, kind:'award'|'clerk'}. Returns {ok, problems}.
@@ -320,10 +341,16 @@ export function verdict(page, repo, { flops = [], scorer, lines = null, title = 
     const t = title || page?.title || '';
     let award = tpl.award, clerk = tpl.clerk, source = 'template';
     if (lines) {
-      const options = Array.isArray(lines.options) ? lines.options : [lines];
-      const first = (key, kind) => options.map(o => String(o?.[key] || '').trim()).find(x => x && checkLine(x, ev, { kind, title: t }).ok);
+      const options = (Array.isArray(lines.options) ? lines.options : [lines]).map(o => typeof o === 'string' ? { clerk: o } : o || {});
+      const first = (key, kind) => options.map(o => String(o[key] || '').trim()).find(x => x && checkLine(x, ev, { kind, title: t }).ok);
       const a = engrave === 'both' ? first('award', 'award') : undefined;
-      const c = first('clerk', 'clerk');
+      // Clerk lines: never a copy of a style example, and only the first one that says "engraved plaques" may be used.
+      let plaques = 0;
+      const c = options.map(o => String(o.clerk || '').trim()).find(x => {
+        if (!x) return false;
+        const p = /engraved plaques/i.test(x) && ++plaques > 1;
+        return !p && !copiesExample(x) && checkLine(x, ev, { kind: 'clerk', title: t }).ok;
+      });
       if (a) award = a;
       if (c) clerk = c;
       source = a || c ? 'model' : 'template';

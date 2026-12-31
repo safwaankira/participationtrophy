@@ -254,7 +254,7 @@ const p = shop.proof;
 if (p && p.judgesHired) $('#proof').append(fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : []));
 // Who writes the engraving right now, as the shop reports it.
 if (p && p.engravingBy === 'a language model') $('#engraving').textContent = 'Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.';
-else if (p && p.engravingBy === "a language model, clerk's line only") $('#engraving').textContent = "Code decides what went wrong and engraves the plate. A language model only writes the clerk's line, and anything it makes up is thrown out.";
+else if (p && p.engravingBy === "a language model, clerk's line only") $('#engraving').textContent = "Code decides what went wrong and picks the closest loss. A language model writes only the clerk's one line. Numbers, names and links that aren't in the finding get it thrown out.";
 // Accuracy as checked by an AI reviewer, counted from data/accuracy.json, never typed in.
 const acc = shop.accuracy;
 if (acc && acc.demos && acc.findings) {
@@ -270,3 +270,21 @@ if (shop.night) {
   $('#nightlist').append(...shop.night.visits.map(v => el('li', {}, el('a', { href: v.url, textContent: v.name, target: '_blank', rel: 'noopener' }),
     ` ${v.say || 'Nothing to engrave.'} ${word[v.change] || ''}`)));
 }
+
+// Once the page is idle, fetch the hero-size trophies one by one (the waiting trophy first), so the
+// waiting trophy and the result trophy appear at once. Skipped when the visitor asked to save data.
+function preloadHeroes() {
+  if (navigator.connection?.saveData) return;
+  const names = [...new Set(['blank', 'emptyframe', ...flops.map(f => f.topper)])];
+  const next = () => {
+    const n = names.shift();
+    if (!n) return;
+    const img = new Image();
+    img.src = `/t/${n}.webp`;
+    (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => setTimeout(next, 50));
+  };
+  next();
+}
+const whenIdle = window.requestIdleCallback || (f => setTimeout(f, 1200));
+const startPreload = () => whenIdle(preloadHeroes, { timeout: 4000 });
+if (document.readyState === 'complete') startPreload(); else addEventListener('load', startPreload);

@@ -93,7 +93,7 @@ Accounts, WorkOS, Box, public rankings, clicking through apps, judging videos.
 | T03 | First screen on recorded data | done |
 | T04 | Shop server, queue, verdict, limits (local, judge runs as a child process) | done |
 | T05 | Sprites: template, grants, forks, deploy | done |
-| T06 | Connectors: GitHub, Pinecone, model | GitHub done; Pinecone done (closest loss); model: DeepSeek key works (1 Jan); v4-pro with 3 options tried on 8 findings (research/engravings.md); live ENGRAVE=off until the owner chooses |
+| T06 | Connectors: GitHub, Pinecone, model | GitHub done; Pinecone done (closest loss); model: DeepSeek key works (1 Jan); v4-pro with 3 options tried on 8 findings (research/engravings.md); live ENGRAVE=clerk (the owner's choice, 1 Jan): the model writes only the clerk's line, copies of the tone examples are thrown out |
 | T07 | Nightly run and note | done (first scheduled run 1 Jan 02:10 IST, exit 0) |
 | T08 | verify command, 100-demo test | done (live verify after the URL is public) |
 | T09 | Voice | queued |

@@ -3,7 +3,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { evaluate, findings, verdict, checkLine, template, cleanLine, pickFlop, ORDER, THRESHOLDS, FLOP_POOL, DEFAULT_TITLES, isDefaultTitle } from '../src/verdict.mjs';
+import { evaluate, findings, verdict, checkLine, copiesExample, CLERK_EXAMPLES, template, cleanLine, pickFlop, ORDER, THRESHOLDS, FLOP_POOL, DEFAULT_TITLES, isDefaultTitle } from '../src/verdict.mjs';
 
 const flops = JSON.parse(fs.readFileSync(new URL('../data/flops.json', import.meta.url), 'utf8'));
 const cleanPage = (over = {}) => ({
@@ -126,6 +126,38 @@ describe('verdict lines', () => {
     const v = verdict(page, null, { flops, lines: { options }, engrave: 'clerk' });
     assert.equal(v.trophy.award, template('broken_page', v.trophy.evidence).award);
     assert.equal(v.clerk, 'It answered 500. Judges leave.');
+  });
+  test('the copy guard: a line that repeats a style example is not used', () => {
+    assert.equal(copiesExample('Judges don’t sign in. They leave.'), true, 'curly quote, same words');
+    assert.equal(copiesExample('  judges DON\'T sign in... they leave '), true, 'normalised equality');
+    assert.equal(copiesExample('It answered 404. I have engraved plaques for better error pages'), true);
+    assert.equal(copiesExample('It answered 500. I have engraved plaques for better error pages.'), true, 'over 70% word overlap');
+    assert.equal(copiesExample('Nobody reads that many words before they see it work.'), true);
+    assert.equal(copiesExample('It answered 500. The page should have stayed in bed.'), false);
+    assert.equal(copiesExample('Two hundred words and the product still has not shown up.'), false);
+  });
+  test('clerk options: copies and a second "engraved plaques" are skipped, the first passing line wins', () => {
+    const options = [
+      { clerk: 'Judges don\'t sign in. They leave.' },                         // copies an example
+      { clerk: 'The server fell over. I have engraved plaques for sturdier things.' }, // first "engraved plaques": allowed
+      { clerk: 'Nine out of 10 judges left.' },
+    ];
+    let v = verdict(page, null, { flops, lines: { options }, engrave: 'clerk' });
+    assert.equal(v.clerk, 'The server fell over. I have engraved plaques for sturdier things.');
+    const twice = [
+      { clerk: 'I have engraved plaques for Gerald.' },                       // fails checkLine (name) but uses the phrase
+      { clerk: 'The server fell over. I have engraved plaques for sturdier things.' }, // second use of the phrase: skipped
+      { clerk: 'It answered 500. The page should have stayed in bed.' },
+    ];
+    v = verdict(page, null, { flops, lines: { options: twice }, engrave: 'clerk' });
+    assert.equal(v.clerk, 'It answered 500. The page should have stayed in bed.');
+    v = verdict(page, null, { flops, lines: { options: [{ clerk: 'Judges don\'t sign in. They leave.' }] }, engrave: 'clerk' });
+    assert.equal(v.clerk, template('broken_page', v.trophy.evidence).clerk, 'nothing passes: the written line');
+    assert.equal(v.trophy.source, 'template');
+  });
+  test('the clerk options may be plain strings', () => {
+    const v = verdict(page, null, { flops, lines: { options: ['It answered 500. The page should have stayed in bed.'] }, engrave: 'clerk' });
+    assert.equal(v.clerk, 'It answered 500. The page should have stayed in bed.');
   });
   test('the closest loss has the same reason', () => {
     for (const r of ['slow', 'one_day_build', 'broken_page']) {
