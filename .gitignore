@@ -1,0 +1,6 @@
+node_modules/
+.env*
+proof/
+*.db
+data/private/
+research/openapi.json
