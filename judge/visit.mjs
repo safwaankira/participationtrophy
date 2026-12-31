@@ -20,6 +20,7 @@ export const LIMITS = {
   linkConcurrency: 5,
   maxLinks: 15,
   firstContentWords: 20,
+  settleMs: 1500,       // a page under 20 words that stops changing for this long has shown all it will
   mediaW: 200, mediaH: 150,
 };
 
@@ -117,12 +118,19 @@ const PAGE_SCRIPT = `(() => {
     }
     return out;
   }
-  window.__pt = { first: null, firstWhat: null, measure, controls, links };
+  window.__pt = { first: null, firstWhat: null, firstAny: null, sig: '', changed: Date.now(), words: 0, measure, controls, links };
   const tick = () => {
-    if (window.__pt.first !== null) return;
+    const pt = window.__pt;
+    if (pt.first !== null) return;
     try {
       const m = measure();
-      if (m.words >= MIN_WORDS || m.media) { window.__pt.first = Date.now(); window.__pt.firstWhat = m.media || (m.words + ' words'); }
+      const nc = controls().length;
+      const now = Date.now();
+      const sig = m.words + '/' + nc + '/' + (m.media || '');
+      if (sig !== pt.sig) { pt.sig = sig; pt.changed = now; }
+      pt.words = m.words; pt.nc = nc;
+      if (pt.firstAny === null && (m.words > 0 || nc > 0 || m.media)) pt.firstAny = now;
+      if (m.words >= MIN_WORDS || m.media) { pt.first = now; pt.firstWhat = m.media || (m.words + ' words'); }
     } catch {}
   };
   setInterval(tick, 100);
@@ -310,7 +318,15 @@ export async function visit(input, opts = {}) {
     step('navigate', true, { status: result.status, redirects: hops });
 
     // 3. Poll for first useful content; take the desktop shot at first content + 500 ms or at 3 s.
-    const readPt = () => page.evaluate(() => window.__pt ? { first: window.__pt.first, what: window.__pt.firstWhat } : null).catch(() => null);
+    const readPt = () => page.evaluate(settle => {
+      const p = window.__pt; if (!p) return null;
+      // A small page that has finished loading and stopped changing counts from its first visible moment.
+      if (p.first === null && p.firstAny !== null && document.readyState === 'complete' && Date.now() - p.changed >= settle &&
+          (p.nc > 0 || p.words >= 5) && !/\b(loading|please wait|one moment|just a moment)\b/i.test((document.body && document.body.innerText) || '')) {
+        p.first = p.firstAny; p.firstWhat = p.words + ' words, settled below the 20-word mark';
+      }
+      return { first: p.first, what: p.firstWhat };
+    }, L.settleMs).catch(() => null);
     let first = null, shot1 = false;
     const shoot = async (name, ok) => {
       if (!out) return;
