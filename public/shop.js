@@ -18,7 +18,7 @@ function fillShelf() {
   const row = $('#row');
   row.replaceChildren(...flops.map(f => {
     const b = el('button', { type: 'button', className: 'trophy' },
-      el('img', { src: `/t/${f.topper}-s.webp`, alt: '', width: 139, height: 216, decoding: 'async' }),
+      el('img', { src: `/t/${f.topper}-s.webp`, alt: '', width: 126, height: 196, decoding: 'async' }),
       el('span', { className: 'tag' }, el('span', { textContent: title(f.award) })));
     b.dataset.id = f.id;
     b.setAttribute('aria-pressed', 'false');
@@ -36,6 +36,10 @@ function fillShelf() {
   addEventListener('resize', sync); sync();
 }
 
+const hero = (topper, alt, plate, land) => el('div', { className: 'hero' },
+  el('img', { className: 'big' + (land ? ' land' : ''), src: `/t/${topper}.webp`, alt, width: 212, height: 330 }),
+  el('span', { className: 'engraved', ariaHidden: 'true', textContent: plate.length > 14 ? plate.slice(0, 13).trim() + '…' : plate }));
+
 function press(id) {
   for (const b of document.querySelectorAll('.trophy')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
 }
@@ -47,7 +51,7 @@ function pick(id, byHand) {
   const stage = $('#stage');
   stage.removeAttribute('data-result');
   stage.replaceChildren(
-    el('img', { className: 'big' + (byHand ? ' land' : ''), src: `/t/${f.topper}.webp`, alt: `Trophy: ${title(f.award)}`, width: 256, height: 398 }),
+    hero(f.topper, `Trophy: ${title(f.award)}`, niceDate(f.date), byHand),
     el('div', { className: 'story' },
       el('p', { className: 'plate', textContent: title(f.award) }),
       el('p', { className: 'said', textContent: f.what }),
@@ -110,7 +114,7 @@ function showResult(r) {
   }
   if (r.also && r.also.length) story.append(el('p', { className: 'why', textContent: `Also spotted: ${r.also.join(' ')}` }));
   stage.replaceChildren(
-    el('img', { className: 'big land', src: `/t/${t ? (t.flop ? t.flop.topper : 'blank') : 'emptyframe'}.webp`, alt: '', width: 256, height: 398 }), story);
+    hero(t ? (t.flop ? t.flop.topper : 'blank') : 'emptyframe', '', t ? name : 'Next time', true), story);
   if (innerWidth <= 820) stage.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   story.focus({ preventScroll: true });
 }
@@ -184,13 +188,28 @@ async function download(t, name, clerk, btn) {
   btn.textContent = 'Downloaded';
 }
 
+/* ---------- the lights ---------- */
+function hangLights() {
+  const box = $('.bulbs'), w = box.offsetWidth, h = box.offsetHeight, gap = innerWidth < 600 ? 30 : 44;
+  const spots = [], across = Math.round(w / gap), down = Math.max(1, Math.round(h / gap));
+  for (let i = 0; i <= across; i++) spots.push([i * w / across, 0], [i * w / across, h]);
+  for (let i = 1; i < down; i++) spots.push([0, i * h / down], [w, i * h / down]);
+  const paint = ['#ff3b30', '#ffd23f', '#35c759', '#3d8bff', '#ff7ac6'];
+  box.replaceChildren(...spots.map(([x, y], i) => {
+    const b = el('li'); b.style.cssText = `left:${x}px;top:${y}px`;
+    b.style.setProperty('--c', paint[i % 5]); b.style.setProperty('--d', `${-(i % 5) * .48}s`);
+    return b;
+  }));
+}
+hangLights(); addEventListener('resize', hangLights);
+
 /* ---------- open the shop ---------- */
 $('#pad').onsubmit = e => { e.preventDefault(); judge($('#url').value); };
 $('#sample').onclick = playSample;
 $('#again').onclick = () => { backToPad(''); $('#url').focus(); };
 const shop = await (await fetch('/api/cabinet')).json();
 flops = shop.flops;
-$('#record').textContent = `${shop.contests} contests entered. ${shop.prizes} won. The rest are on the shelf.`;
+$('#record').textContent = `${shop.contests} contests entered. ${shop.prizes} won. Pick up a trophy to see how I lost.`;
 fillShelf();
 pick('mutant', false);
 
