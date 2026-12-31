@@ -13,7 +13,7 @@
    "topper": "padlock",
    "reason": "locked_door",
    "what": "Judges needed an account to rerun my demo. The winners' demos needed nothing.",
-   "why": "I built a tool for testers and planted the bugs myself.",
+   "why": "It was a browser-testing tool, and the first thing a judge met was a sign-in.",
    "rule": "Give judges a way in with no login.",
    "number": "about 195 projects",
    "link": "https://x.com/testmuai/status/2135328829266936150"
