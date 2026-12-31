@@ -303,10 +303,11 @@ export function template(reason, evidence = {}, variant) {
 export function cleanLine(variant = 0) { return CLEAN[Math.abs(variant) % CLEAN.length]; }
 
 /**
- * The whole verdict. lines: optional {award, clerk} offered by a model; each is used only
- * if checkLine passes, otherwise the template is used.
+ * The whole verdict. lines: optional {options:[{award, clerk}]} (or one {award, clerk}) offered by a
+ * model. The first award and the first clerk line that pass checkLine are used, each on its own;
+ * otherwise the written line stays. engrave: 'both' (award and clerk line) or 'clerk' (clerk line only).
  */
-export function verdict(page, repo, { flops = [], scorer, lines = null, title = null } = {}) {
+export function verdict(page, repo, { flops = [], scorer, lines = null, title = null, engrave = 'both' } = {}) {
   const { findings: list, checked, couldNotTell } = evaluate(page, repo);
   const base = { findings: list, checked, couldNotTell };
   if (!list.length) return { trophy: null, clerk: cleanLine(hashOf(page?.url || repo?.repoUrl || '')), ...base };
@@ -319,11 +320,13 @@ export function verdict(page, repo, { flops = [], scorer, lines = null, title = 
     const t = title || page?.title || '';
     let award = tpl.award, clerk = tpl.clerk, source = 'template';
     if (lines) {
-      const a = lines.award && checkLine(lines.award, ev, { kind: 'award', title: t });
-      const c = lines.clerk && checkLine(lines.clerk, ev, { kind: 'clerk', title: t });
-      if (a && a.ok) award = lines.award.trim();
-      if (c && c.ok) clerk = lines.clerk.trim();
-      source = (a && a.ok) || (c && c.ok) ? 'model' : 'template';
+      const options = Array.isArray(lines.options) ? lines.options : [lines];
+      const first = (key, kind) => options.map(o => String(o?.[key] || '').trim()).find(x => x && checkLine(x, ev, { kind, title: t }).ok);
+      const a = engrave === 'both' ? first('award', 'award') : undefined;
+      const c = first('clerk', 'clerk');
+      if (a) award = a;
+      if (c) clerk = c;
+      source = a || c ? 'model' : 'template';
     }
     return { trophy: { reason: top.reason, award, say: top.say, evidence: top.evidence, flop: f ? { id: f.id, award: f.award, contest: f.contest, date: f.date, rule: f.rule, topper: f.topper } : null, source }, clerk, ...base };
   };

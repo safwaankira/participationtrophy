@@ -75,7 +75,7 @@ Links blocked by bot protection (403, 429, 999) count as "couldn't tell", never 
 - [ ] Every inspection's fork is gone afterwards: forks made = forks destroyed on /api/proof
 - [ ] Every trophy on the shelf opens to the real contest, date, reason and rule
 - [ ] The nightly run ran by itself and its note is visible
-- [ ] 100 public demos hand-checked: precision per finding reported, totals only, no names
+- [ ] 100 public demos checked by an AI reviewer (screenshots, sources, links): precision per finding reported, totals only, no names
 - [ ] Trophy downloads as a PNG with the project's name
 - [ ] Works at 390 px wide and with reduced motion
 
@@ -93,8 +93,8 @@ Accounts, WorkOS, Box, public rankings, clicking through apps, judging videos.
 | T03 | First screen on recorded data | done |
 | T04 | Shop server, queue, verdict, limits (local, judge runs as a child process) | done |
 | T05 | Sprites: template, grants, forks, deploy | done |
-| T06 | Connectors: GitHub, Pinecone, model | GitHub done; Pinecone done (closest loss); model: DeepSeek on 1 Jan (new key works; prompt tuned twice on 5 real findings) |
-| T07 | Nightly run and note | done (run by hand; first scheduled run pending) |
+| T06 | Connectors: GitHub, Pinecone, model | GitHub done; Pinecone done (closest loss); model: DeepSeek key works (1 Jan); v4-pro with 3 options tried on 8 findings (research/engravings.md); live ENGRAVE=off until the owner chooses |
+| T07 | Nightly run and note | done (first scheduled run 1 Jan 02:10 IST, exit 0) |
 | T08 | verify command, 100-demo test | done (live verify after the URL is public) |
 | T09 | Voice | queued |
 | T10 | README, video, post | README done; video and post not started |

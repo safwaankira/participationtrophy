@@ -37,9 +37,15 @@ function fillShelf() {
   addEventListener('resize', sync); sync();
 }
 
-const hero = (topper, alt, plate, land) => el('div', { className: 'hero' },
-  el('img', { className: 'big' + (land ? ' land' : ''), src: `/t/${topper}.webp`, alt, width: 212, height: 330 }),
-  el('span', { className: 'engraved', ariaHidden: 'true' }, el('span', { textContent: plate })));
+// The plate text and the drop wait until the trophy image has decoded, so no text floats in the air.
+const hero = (topper, alt, plate, land) => {
+  const img = el('img', { className: 'big', src: `/t/${topper}.webp`, alt, width: 212, height: 330 });
+  const box = el('div', { className: 'hero pending' }, img,
+    el('span', { className: 'engraved', ariaHidden: 'true' }, el('span', { textContent: plate })));
+  const show = () => { box.classList.remove('pending'); if (land) img.classList.add('land'); requestAnimationFrame(fitPlates); };
+  (img.decode ? img.decode() : Promise.resolve()).then(show, show);
+  return box;
+};
 
 // The plate text shrinks until it fits inside the gold plate (down to 8px), then is squeezed
 // sideways like a crowded engraving (down to 70%); an ellipsis only after that.
@@ -248,12 +254,14 @@ const p = shop.proof;
 if (p && p.judgesHired) $('#proof').append(fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : []));
 // Who writes the engraving right now, as the shop reports it.
 if (p && p.engravingBy === 'a language model') $('#engraving').textContent = 'Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.';
-// Hand-checked accuracy, counted from data/accuracy.json, never typed in.
+else if (p && p.engravingBy === "a language model, clerk's line only") $('#engraving').textContent = "Code decides what went wrong and engraves the plate. A language model only writes the clerk's line, and anything it makes up is thrown out.";
+// Accuracy as checked by an AI reviewer, counted from data/accuracy.json, never typed in.
 const acc = shop.accuracy;
 if (acc && acc.demos && acc.findings) {
   const all = Object.values(acc.findings);
-  const checked = all.reduce((n, f) => n + (f.checked || 0), 0), wrong = all.reduce((n, f) => n + (f.false || 0), 0);
-  if (checked) $('#proof').after(el('p', { className: 'checked', textContent: `Checked by eye on ${acc.demos} strangers' projects: ${checked} findings, ${wrong} wrong.` }));
+  const sum = k => all.reduce((n, f) => n + (f[k] || 0), 0);
+  const checked = sum('checked');
+  if (checked) $('#proof').after(el('p', { className: 'checked', textContent: `Checked on ${acc.demos} strangers' projects by an AI reviewer that opened every screenshot: ${checked} findings, ${sum('true')} right, ${sum('arguable')} arguable, ${sum('false')} wrong.` }));
 }
 if (shop.night) {
   $('#night').hidden = false;

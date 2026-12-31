@@ -110,6 +110,23 @@ describe('verdict lines', () => {
     assert.equal(v.trophy.source, 'template');
     assert.equal(v.trophy.award, template('broken_page', v.trophy.evidence).award);
   });
+  test('from three options, the first passing award and the first passing clerk line are used, independently', () => {
+    const options = [
+      { award: 'BEST 404 IN TOWN', clerk: 'Nine out of 10 judges left.' },          // award and clerk both invent a number
+      { award: 'BEST ERROR PAGE IN TOWN', clerk: 'Loved by Gerald.' },               // award passes, clerk invents a name
+      { award: 'BEST PAGE THAT FELL OVER', clerk: 'It answered 500. Judges leave.' },  // both pass, only the clerk line is needed
+    ];
+    const v = verdict(page, null, { flops, lines: { options } });
+    assert.equal(v.trophy.award, 'BEST ERROR PAGE IN TOWN');
+    assert.equal(v.clerk, 'It answered 500. Judges leave.');
+    assert.equal(v.trophy.source, 'model');
+  });
+  test("ENGRAVE=clerk keeps the written award and uses only the model's clerk line", () => {
+    const options = [{ award: 'BEST ERROR PAGE IN TOWN', clerk: 'It answered 500. Judges leave.' }];
+    const v = verdict(page, null, { flops, lines: { options }, engrave: 'clerk' });
+    assert.equal(v.trophy.award, template('broken_page', v.trophy.evidence).award);
+    assert.equal(v.clerk, 'It answered 500. Judges leave.');
+  });
   test('the closest loss has the same reason', () => {
     for (const r of ['slow', 'one_day_build', 'broken_page']) {
       const f = pickFlop(r, 'a page that took ages to load', flops);

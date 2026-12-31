@@ -53,7 +53,7 @@ export function describeHeaders(headers, socketAddress) {
   return { names, address };
 }
 
-export function createShop({ driver, github, ask = null, scorer, scorerName = 'word overlap', matcher = null, dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
+export function createShop({ driver, github, ask = null, engrave = 'both', scorer, scorerName = 'word overlap', matcher = null, dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
   const L = { ...LIMITS, ...limits };
   const shots = path.join(dataDir, 'shots');
   fs.mkdirSync(shots, { recursive: true });
@@ -131,7 +131,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
       if (page && page.errors?.some(e => /^judge error|^hard limit/.test(e)) && page.status === null) { j.state = 'failed'; j.message = "The judge couldn't get a clear look. Try again in a minute."; return save(j); }
 
       const title = (j.title || page?.title || new URL(j.url).hostname).slice(0, 60);
-      const opts = { flops, scorer, title };
+      const opts = { flops, scorer, title, engrave };
       // Pinecone picks among the losses with this reason; when it has no answer, word overlap does.
       const top = matcher ? evaluate(page, repo).findings[0] : null;
       if (top) {
@@ -209,7 +209,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
     return { judgesHired: g.hired || 0, judgesLetGo: g.fired || 0, medianVisitMs: ms.length ? ms[Math.floor(ms.length / 2)] : null, visitsTimed: ms.length,
       modelSpendUsd: Math.round(spent() * 1e4) / 1e4, modelCapUsd: L.spendUsd, closestLossBy: lastPick() === 'pinecone' ? 'Pinecone' : scorerName,
       closestLossCounts: matcher ? { pineconeAnswered: countPicks('pinecone'), fellBackToWordOverlap: countPicks('words') } : null,
-      engravingBy: ask && spent() < L.spendUsd && now() >= modelOffUntil ? 'a language model' : 'written lines', judgeRunsIn: driver.kind };
+      engravingBy: ask && spent() < L.spendUsd && now() >= modelOffUntil ? (engrave === 'clerk' ? "a language model, clerk's line only" : 'a language model') : 'written lines', judgeRunsIn: driver.kind };
   }
 
   for (const r of db.prepare("SELECT body FROM jobs WHERE state IN ('waiting','judging')").all()) { const j = JSON.parse(r.body); j.state = 'failed'; j.message = 'The shop restarted mid-visit. Try again.'; save(j); }

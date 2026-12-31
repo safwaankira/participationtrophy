@@ -192,20 +192,22 @@ test('the model call gives up within 5 s and reports the status it got', async (
   assert.equal(await askClerk(ans, { connection: '' }), null);
 });
 
-test('the engraving asks DeepSeek for short JSON without thinking, and prices it from usage at peak rates', async () => {
+test('the engraving asks deepseek-v4-pro for three options as JSON without thinking, priced from usage at peak rates', async () => {
   let sent, url;
   const fetchImpl = async (u, o) => { url = u; sent = JSON.parse(o.body); return new Response(JSON.stringify({
-    choices: [{ message: { content: '{"award":"MOST WORDS BEFORE HELLO","clerk":"I stopped reading."}' } }],
+    choices: [{ message: { content: '{"options":[{"award":"MOST WORDS BEFORE HELLO","clerk":"Nobody reads that many."},{"award":"A","clerk":"B"},{"award":"C","clerk":"D"},{"award":"E","clerk":"F"}]}' } }],
     usage: { prompt_cache_hit_tokens: 1000, prompt_cache_miss_tokens: 2000, completion_tokens: 100 } }), { status: 200 }); };
   const r = await askClerk({ reason: 'too_much_to_read', say: 's', evidence: [], title: 't' }, { connection: 'ds', fetchImpl });
   assert.match(url, /\/v1\/gateway\/custom_api\/ds\/chat\/completions$/);
-  assert.equal(sent.model, MODEL); assert.equal(MODEL, 'deepseek-flash');
+  assert.equal(sent.model, MODEL); assert.equal(MODEL, 'deepseek-v4-pro');
   assert.deepEqual(sent.thinking, { type: 'disabled' });
   assert.deepEqual(sent.response_format, { type: 'json_object' });
-  assert.ok(sent.max_tokens <= 120);
-  assert.equal(r.award, 'MOST WORDS BEFORE HELLO');
-  // 1000 x 0.006 + 2000 x 0.30 + 100 x 1.20, per million tokens
-  assert.ok(Math.abs(r.usd - (1000 * 0.006 + 2000 * 0.30 + 100 * 1.20) / 1e6) < 1e-12);
+  assert.ok(sent.max_tokens <= 300);
+  assert.equal(r.options.length, 3, 'at most three options are kept');
+  assert.equal(r.options[0].award, 'MOST WORDS BEFORE HELLO');
+  // v4-pro peak: 1.32 per million input (cache hits charged at the miss price: the hit price is not published) + 3.96 output
+  assert.ok(Math.abs(r.usd - (3000 * 1.32 + 100 * 3.96) / 1e6) < 1e-12);
+  assert.ok(Math.abs(deepseekCost({ prompt_cache_hit_tokens: 1000, prompt_cache_miss_tokens: 2000, completion_tokens: 100 }, 'deepseek-flash') - (1000 * 0.006 + 2000 * 0.30 + 100 * 1.20) / 1e6) < 1e-12);
   assert.ok(deepseekCost({ prompt_tokens: 500, completion_tokens: 50 }) > 0, 'without the cache split every prompt token counts as a miss');
 });
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts the cold judge template and the shop on their Sprites. Safe to run again.
 #   tools/deploy.sh            deploy both
-#   DEEPSEEK_CONNECTION= tools/deploy.sh  no model: written lines only (DeepSeek engraves by default;
-#     if it refuses or is slow, the shop falls back to its written lines by itself)
+#   ENGRAVE=clerk tools/deploy.sh  what DeepSeek may write: off (default, written lines only), clerk
+#     (the clerk's line only), both (award and clerk's line). If it refuses or is slow, written lines.
 #   LOG_HEADER_NAMES=1 tools/deploy.sh  log request header names on / (never values); off by default
 # Ships the committed HEAD (git archive into a temp folder), never the working tree, so another
 # worker's unfinished edits cannot reach the Sprites. Uncommitted changes in shipped files get a warning.
@@ -16,7 +16,8 @@ JUDGE=coldjudge
 SHOP=participationtrophy
 GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.md)
 PINECONE_CONNECTION=NX6AdLmeQv5jKBxHhB69EQ   # id, not a secret; index loaded by tools/pinecone-load.mjs
-DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION-8YeuF_lR33Uimp9gkw87xw}  # set to empty for written lines only
+DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION-8YeuF_lR33Uimp9gkw87xw}
+ENGRAVE=${ENGRAVE:-off}            # off | clerk | both
 DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
 # The one header the Sprite URL proxy sets for the visitor's address. fly-client-ip was seen on a
 # real signed-in request on 31 Dec (one entry, not the socket address). The shop believes only its
@@ -90,11 +91,11 @@ on "$SHOP" sh -c "set -e; sudo -n chown -R sprite:sprite /home/sprite/shop.new; 
 
 # ---------- c. the service ----------
 NODE=$(on "$SHOP" sh -lc 'command -v node')
-say "registering the http service (judge checkpoint $CKPT, deepseek ${DEEPSEEK_CONNECTION:-off})"
+say "registering the http service (judge checkpoint $CKPT, engrave $ENGRAVE)"
 fly sprites services register -o "$ORG" -s "$SHOP" http --port 8080 --protocol http --restart always \
   --cwd /home/sprite/shop --description "Participation Trophy shop" \
   -e JUDGE_DRIVER=sprites -e "JUDGE_CHECKPOINT=$CKPT" -e "DATA_DIR=$DATA_DIR" \
-  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "DEEPSEEK_CONNECTION=$DEEPSEEK_CONNECTION" -e "PINECONE_CONNECTION=$PINECONE_CONNECTION" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
+  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "DEEPSEEK_CONNECTION=$DEEPSEEK_CONNECTION" -e "ENGRAVE=$ENGRAVE" -e "PINECONE_CONNECTION=$PINECONE_CONNECTION" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
   -- "$NODE" src/server.mjs >/dev/null
 fly sprites services restart -o "$ORG" -s "$SHOP" http >/dev/null
 exposure=$(fly sprites services status -o "$ORG" -s "$SHOP" http --json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).data.exposure')

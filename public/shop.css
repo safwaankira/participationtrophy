@@ -87,6 +87,7 @@ button,input{font:inherit;color:inherit}
  box-shadow:0 -5px 0 #b33a50,0 -14px 26px rgba(10,0,3,.55)}
 .hero::after{content:"";position:absolute;left:-34px;right:-34px;top:calc(100% - 40px);height:56px;border-radius:50%;background:radial-gradient(closest-side,rgba(255,222,140,.75),rgba(255,222,140,0));z-index:0}
 .hero .big{z-index:1}
+.hero.pending .big,.hero.pending .engraved{visibility:hidden}
 .engraved{position:absolute;z-index:2;left:32.6%;top:88.5%;width:34.8%;height:6.8%;display:flex;align-items:center;justify-content:center;font:600 10.5px/1.05 "Work Sans",sans-serif;color:#3a2205;text-align:center;padding:0 3px;box-sizing:border-box}
 .engraved>span{display:block;min-width:0;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:none}
 .engraved>span.squeezed{max-width:none;overflow:visible;text-overflow:clip;transform-origin:50% 50%}
@@ -108,7 +109,7 @@ button,input{font:inherit;color:inherit}
 .photos{display:flex;gap:14px;margin-top:16px}
 .photos figure{margin:0;background:#fff;padding:7px 7px 8px;color:var(--ink);transform:rotate(1.2deg);box-shadow:4px 5px 0 rgba(30,0,5,.5);width:min(270px,48%)}
 .photos figure+figure{transform:rotate(-1.4deg);width:92px}
-.photos img{display:block;width:100%;aspect-ratio:1280/800;object-fit:cover;object-position:top}
+.photos img{display:block;width:100%;aspect-ratio:1280/800;object-fit:cover;object-position:top;background:var(--walnut)}
 .photos figure+figure img{aspect-ratio:390/700}
 .photos figcaption{font-size:14px;line-height:1.25;margin-top:6px}
 .take{margin-top:18px;background:var(--gold);border-color:var(--gold);color:var(--ink)}

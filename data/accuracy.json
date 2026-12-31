@@ -37,5 +37,5 @@
   "no_preview": { "found": 63, "checked": 37, "true": 36, "arguable": 1, "false": 0 }
  },
  "beforeFixesTotals": { "judged": 100, "trophies": 96, "trophiesPageAlone": 86, "clean": 4, "couldNotJudge": 0, "medianMs": 4189, "p95Ms": 13611 },
- "method": "Local judge on each public demo link, 3 at a time, plus the repo checks through GitHub GETs. Each finding checked by eye: screenshots for page findings, dead links requested again, raw HTML for titles and preview tags, README lines for claims and made-up data, commits recounted. no_preview: every case where it decided the trophy plus a random 25 of the rest. Times are the judge's own visit time on a laptop, not the Sprite. Sites change between runs, so the before and after sets differ a little."
+ "method": "Local judge on each public demo link, 3 at a time, plus the repo checks through GitHub GETs. Each finding checked by an AI worker (the same Claude agent that wrote and fixed the rules; no person re-checked them all): screenshots for page findings, dead links requested again, raw HTML for titles and preview tags, README lines for claims and made-up data, commits recounted. no_preview: every case where it decided the trophy plus a random 25 of the rest. Times are the judge's own visit time on a laptop, not the Sprite. Sites change between runs, so the before and after sets differ a little."
 }
