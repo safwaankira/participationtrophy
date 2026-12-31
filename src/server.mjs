@@ -20,7 +20,7 @@ const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(
 const nightKey = Buffer.from(randomBytes(24).toString('hex'));
 fs.writeFileSync(path.join(dataDir, 'night.key'), nightKey, { mode: 0o600 });
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.png': 'image/png', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 // Every file the page needs is read once at start; nothing a visitor types becomes a path.
 const files = new Map();
 (function add(dir, at) { for (const f of fs.readdirSync(dir, { withFileTypes: true })) { const p = path.join(dir, f.name); if (f.isDirectory()) add(p, `${at}${f.name}/`); else files.set(at + f.name, { body: fs.readFileSync(p), type: TYPES[path.extname(f.name)] || 'application/octet-stream' }); } })(path.join(root, 'public'), '/');

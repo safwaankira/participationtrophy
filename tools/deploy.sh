@@ -2,7 +2,7 @@
 # Puts the cold judge template and the shop on their Sprites. Safe to run again.
 #   tools/deploy.sh            deploy both
 #   MODEL=<id> tools/deploy.sh choose the engraving model
-#   LOG_HEADER_NAMES=1 tools/deploy.sh  log request header names on / (never values)
+#   LOG_HEADER_NAMES=1 tools/deploy.sh  log request header names on / (never values); off by default
 # Ships the committed HEAD (git archive into a temp folder), never the working tree, so another
 # worker's unfinished edits cannot reach the Sprites. Uncommitted changes in shipped files get a warning.
 # Uses the saved Fly login through flyctl. Handles no token. Creates nothing on Fly except
@@ -16,9 +16,10 @@ GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.
 OPENROUTER_CONNECTION=-98mA56-j4STONrLPeUytg
 MODEL=${MODEL:-anthropic/claude-haiku-5.5}
 DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
-# The one header the Sprite URL proxy sets for the visitor's address. Empty until it has been
-# seen on a real request: then every visitor shares one rate-limit bucket (stricter, never looser).
-CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-}
+# The one header the Sprite URL proxy sets for the visitor's address. fly-client-ip was seen on a
+# real signed-in request on 31 Dec (one entry, not the socket address). The shop believes only its
+# last entry. Still to prove once the URL is public: that the proxy overwrites a copy a visitor sends.
+CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-fly-client-ip}
 LOG_HEADER_NAMES=${LOG_HEADER_NAMES:-0}
 
 root=$(cd "$(dirname "$0")/.." && pwd)
