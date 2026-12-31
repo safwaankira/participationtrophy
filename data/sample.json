@@ -1,0 +1,147 @@
+{
+ "id": "a4ceb42f1beb1f32e3b17db3a53c86ba",
+ "at": 1798734256486,
+ "kind": "visitor",
+ "state": "done",
+ "url": "https://github.com/safwaankira/coldexit",
+ "steps": [
+  {
+   "label": "Read the repo: 16 commits",
+   "ms": 6028
+  },
+  {
+   "label": "Hired a fresh judge",
+   "ms": 1031
+  },
+  {
+   "label": "Judge looked at the page",
+   "ms": 9701
+  },
+  {
+   "label": "Developed the photos",
+   "ms": 58
+  },
+  {
+   "label": "Let the judge go",
+   "ms": 213
+  }
+ ],
+ "title": "coldexit",
+ "photos": [
+  "desktop",
+  "phone"
+ ],
+ "trophy": {
+  "reason": "one_day_build",
+  "award": "ONE NIGHT ONLY!",
+  "say": "All 16 commits landed within 9.7 hours.",
+  "evidence": {
+   "commits": 16,
+   "hours": 9.7,
+   "first": "2026-12-30T11:48:28.000Z",
+   "last": "2026-12-30T21:33:10.000Z"
+  },
+  "flop": {
+   "id": "stale",
+   "award": "FRESHEST LOSS IN THE SHOP",
+   "contest": "Build with CMC, round 2",
+   "date": "2026-12-31",
+   "rule": "Leave time for a second look.",
+   "topper": "clock"
+  },
+  "source": "template"
+ },
+ "clerk": "16 commits inside 9.7 hours. File early next time and improve it in public.",
+ "fix": "Send a working version early, then keep improving it.",
+ "also": [],
+ "couldNotTell": [],
+ "checked": [
+  {
+   "check": "broken_page",
+   "result": "passed",
+   "value": 200
+  },
+  {
+   "check": "locked_door",
+   "result": "passed",
+   "value": []
+  },
+  {
+   "check": "slow",
+   "result": "passed",
+   "value": 894
+  },
+  {
+   "check": "too_much_to_read",
+   "result": "passed",
+   "value": 25
+  },
+  {
+   "check": "missing_piece",
+   "result": "passed",
+   "value": {
+    "checked": 1,
+    "dead": 0,
+    "unsure": 0
+   }
+  },
+  {
+   "check": "no_live_page",
+   "result": "passed",
+   "value": "https://coldexit.fly.dev/"
+  },
+  {
+   "check": "one_day_build",
+   "result": "flagged",
+   "value": {
+    "commits": 16,
+    "days": 1,
+    "hours": 9.7
+   }
+  },
+  {
+   "check": "made_up_user",
+   "result": "passed"
+  },
+  {
+   "check": "unproven_claim",
+   "result": "passed",
+   "value": {
+    "claims": 0,
+    "unproven": 0
+   }
+  },
+  {
+   "check": "sideways_scroll",
+   "result": "passed",
+   "value": 0
+  },
+  {
+   "check": "default_title",
+   "result": "passed",
+   "value": "Cold Exit"
+  },
+  {
+   "check": "no_preview",
+   "result": "passed",
+   "value": {
+    "ogImage": "https://coldexit.fly.dev/assets/cover.jpg",
+    "twitterImage": null,
+    "ogTitle": true
+   }
+  }
+ ],
+ "shots": [
+  {
+   "src": "/sample/desktop.jpg",
+   "alt": "The project on a laptop, as the judge saw it",
+   "caption": null
+  },
+  {
+   "src": "/sample/phone.jpg",
+   "alt": "The project on a phone, as the judge saw it",
+   "caption": "On a phone"
+  }
+ ],
+ "recorded": "2026-12-31"
+}
