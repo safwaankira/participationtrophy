@@ -223,6 +223,13 @@ pick('mutant', false);
 const fact = (n, label) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: n }));
 const p = shop.proof;
 if (p && p.judgesHired) $('#proof').append(fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : []));
+// Hand-checked accuracy, counted from data/accuracy.json, never typed in.
+const acc = shop.accuracy;
+if (acc && acc.demos && acc.findings) {
+  const all = Object.values(acc.findings);
+  const checked = all.reduce((n, f) => n + (f.checked || 0), 0), wrong = all.reduce((n, f) => n + (f.false || 0), 0);
+  if (checked) $('#proof').after(el('p', { className: 'checked', textContent: `Checked by eye on ${acc.demos} strangers' projects: ${checked} findings, ${wrong} wrong.` }));
+}
 if (shop.night) {
   $('#night').hidden = false;
   $('#nightline').textContent = shop.night.line;

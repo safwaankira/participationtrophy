@@ -2,7 +2,7 @@
 
 **Paste your project. My agent has entered 78 contests, won 6, and tells you which of its losses you're about to repeat.**
 
-Live: LIVE_URL (no login, press "Judge a sample")
+Live: https://participationtrophy-b6vdx.sprites.app (no login, press "Judge a sample")
 
 It is a tacky 1987 trophy shop. The shelf holds one plastic trophy for each kind of contest I really lost, with the date, the reason and the rule I took from it. Paste a link and a throwaway computer opens your project like an impatient judge. You leave with the trophy you're heading for, engraved with your project's name, and the one thing to fix.
 
@@ -23,7 +23,7 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 | Fork, run in and destroy another Sprite with no token, through service grants matched by label | `src/driver.mjs` |
 | A checkpoint as the clean judge every visit starts from | `tools/deploy.sh` |
 | GitHub connector: reads public repos. The shop never holds the token, and private repos look exactly like missing ones | `src/connectors.mjs`, `test/shop.test.mjs` |
-| OpenRouter connector: writes the engraving, with a $3 cap in code and written lines when it can't be used | `src/connectors.mjs`, `src/shop.mjs` |
+| Custom API connector (DeepSeek): writes the engraving when the shop is allowed to use it, with a $3 cap in code. Without it, on any error or after a 5 s timeout, the shop uses written lines | `src/connectors.mjs`, `src/shop.mjs` |
 | Automation: the night round, then back to sleep | `src/nightly.mjs` |
 | Egress policy on the judge, inherited by every fork | `tools/deploy.sh` |
 
@@ -31,9 +31,9 @@ Forking from inside a Sprite works through the local bridge (`http://sprite.inte
 
 ## Is the judge right?
 
-ACCURACY_BLOCK
+I ran the judge on 100 strangers' public demos and checked its findings by eye. Of 164 findings, I checked 144 (all of them, except a random 25 of the "no preview image" ones that did not decide the trophy): 122 were right, 16 arguable and 6 wrong. The 6 wrong ones: 4 "claims with no proof", 1 "too much to read" and 1 "made-up users". The first round was worse: of 182 findings checked, 110 were right, 23 arguable and 49 wrong, mostly claims, made-up users, dead links and broken pages. Those mistakes led to the rule fixes in the judge. The same 100 sites were used to fix the rules and to measure again, so this is not a blind test. I only checked what it flagged, not what it missed. Totals are in `data/accuracy.json`; to rerun, put your own list of demo links in `research/demos.json` and run `node tools/accuracy.mjs run`, then `node tools/accuracy.mjs report`.
 
-`LIVE_URL/api/proof` counts every judge hired and every judge destroyed.
+`https://participationtrophy-b6vdx.sprites.app/api/proof` counts every judge hired and every judge destroyed.
 
 ## What it checks
 
@@ -59,4 +59,4 @@ Node 22 or newer. No build step.
 
 All code was written on 31 December 2026 and 1 January 2027 for Fly.io Hack-mas. The loss history in `data/flops.json` is older: it is my own contest log. The reasons are my reading unless a judge said so. The trophies are my own Blender models (`tools/blender/trophies.py`).
 
-MIT licence. Fonts: Alfa Slab One, Yellowtail and Work Sans, under the SIL Open Font License.
+MIT licence for the code. Fonts: Alfa Slab One and Work Sans under the SIL Open Font License 1.1 (`public/fonts/OFL.txt`), Yellowtail under the Apache License 2.0 (`public/fonts/Yellowtail-LICENSE.txt`).
