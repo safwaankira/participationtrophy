@@ -51,7 +51,7 @@ function pick(id, byHand) {
   const stage = $('#stage');
   stage.removeAttribute('data-result');
   stage.replaceChildren(
-    hero(f.topper, `Trophy: ${title(f.award)}`, niceDate(f.date), byHand),
+    hero(f.topper, `Trophy: ${title(f.award)}`, niceDate(f.date).replace(/(\w{3})\w*$/, '$1'), byHand),
     el('div', { className: 'story' },
       el('p', { className: 'plate', textContent: title(f.award) }),
       el('p', { className: 'said', textContent: f.what }),
@@ -63,11 +63,17 @@ function pick(id, byHand) {
 }
 
 /* ---------- judging ---------- */
-function showSlip(url) {
+function showSlip(url, recorded) {
   $('#pad').hidden = true; $('#slipwrap').hidden = false; $('#again').hidden = true;
   $('#sliptitle').textContent = 'Judging now';
   $('#slipurl').textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   $('#slip').replaceChildren();
+  press('');
+  const wait = hero('blank', '', 'You?', true); wait.classList.add('waiting');
+  $('#stage').replaceChildren(wait, el('div', { className: 'story' },
+    el('p', { className: 'plate', textContent: 'Engraver standing by' }),
+    el('p', { className: 'said', textContent: recorded ? `This visit was recorded on ${niceDate(recorded)}. A brand new computer opened the page, made up its mind and was destroyed.` : 'A brand new computer is opening your project right now. It has never seen it before, and it will be destroyed when it has made up its mind.' }),
+    recorded ? null : el('p', { className: 'fix', textContent: 'This usually takes about ten seconds.' })));
 }
 function backToPad(note) {
   token++;
@@ -110,7 +116,8 @@ function showResult(r) {
   } else {
     story.append(
       el('p', { className: 'plate' }, el('small', { textContent: name }), r.couldNotOpen ? 'Not judged' : 'No trophy for you'),
-      el('p', { className: 'said', textContent: r.clerk }), photos);
+      el('p', { className: 'said', textContent: r.clerk }),
+      ...(r.checked && !(r.couldNotTell || []).length ? [el('p', { className: 'fix', textContent: `Passed all ${r.checked.length} checks.` })] : []), photos);
   }
   if (r.also && r.also.length) story.append(el('p', { className: 'why', textContent: `Also spotted: ${r.also.join(' ')}` }));
   stage.replaceChildren(
@@ -123,7 +130,7 @@ async function playSample() {
   const mine = ++token;
   const r = await (await fetch('/api/sample')).json();
   if (mine !== token) return;
-  showSlip(r.url);
+  showSlip(r.url, r.recorded);
   $('#sliptitle').textContent = `Recorded ${niceDate(r.recorded)}`;
   for (let i = 1; i <= r.steps.length; i++) {
     drawSlip(r.steps.slice(0, i), false);
