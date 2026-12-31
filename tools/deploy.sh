@@ -7,7 +7,8 @@
 # Ships the committed HEAD (git archive into a temp folder), never the working tree, so another
 # worker's unfinished edits cannot reach the Sprites. Uncommitted changes in shipped files get a warning.
 # Uses the saved Fly login through flyctl. Handles no token. Creates nothing on Fly except
-# checkpoints of coldjudge, and never changes URL settings: the shop stays private.
+# checkpoints of coldjudge, and never changes URL settings (the owner made the shop public by hand;
+# coldjudge must stay private, and the script stops if it is not).
 set -euo pipefail
 
 ORG=safwaan-uddin
@@ -21,6 +22,7 @@ DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives
 # last entry. Still to prove once the URL is public: that the proxy overwrites a copy a visitor sends.
 CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-fly-client-ip}
 LOG_HEADER_NAMES=${LOG_HEADER_NAMES:-0}
+SHOP_EXPOSURE=${SHOP_EXPOSURE:-public}        # what the shop's http service must be after deploy
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 stage=$(mktemp -d)
@@ -95,7 +97,10 @@ fly sprites services register -o "$ORG" -s "$SHOP" http --port 8080 --protocol h
   -- "$NODE" src/server.mjs >/dev/null
 fly sprites services restart -o "$ORG" -s "$SHOP" http >/dev/null
 exposure=$(fly sprites services status -o "$ORG" -s "$SHOP" http --json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).data.exposure')
-[ "$exposure" = authenticated ] || { echo "the shop is not private (exposure: $exposure)" >&2; exit 1; }
+# The owner made the shop public on 31 Dec; the judge template must never be.
+[ "$exposure" = "$SHOP_EXPOSURE" ] || { echo "the shop's exposure is $exposure, expected $SHOP_EXPOSURE" >&2; exit 1; }
+judge_auth=$(fly sprites api -o "$ORG" "/v1/sprites/$JUDGE" 2>/dev/null | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).url_settings.auth')
+[ "$judge_auth" = sprite ] || { echo "$JUDGE is not private (url auth: $judge_auth)" >&2; exit 1; }
 on "$SHOP" sh -c 'for i in $(seq 1 30); do curl -fsS localhost:8080/api/proof && exit 0; sleep 1; done; exit 1' >&2
 echo >&2
-say "deployed HEAD $head: judge checkpoint $CKPT, shop private ($exposure), LOG_HEADER_NAMES=$LOG_HEADER_NAMES"
+say "deployed HEAD $head: judge checkpoint $CKPT ($JUDGE private), shop exposure $exposure, LOG_HEADER_NAMES=$LOG_HEADER_NAMES"
