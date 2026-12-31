@@ -4,9 +4,9 @@
 
 Live: https://participationtrophy-b6vdx.sprites.app (no login, press "Judge a sample")
 
-It is a tacky 1987 trophy shop. The shelf holds one plastic trophy for each kind of contest I really lost, with the date, the reason and the rule I took from it. Paste a link and a throwaway computer opens your project like an impatient judge. You leave with the trophy you're heading for, engraved with your project's name, and the one thing to fix.
+It is a trophy shop for losing. Each trophy stands for one kind of contest I really lost, with the date, the reason and the rule I took from it: the demo nobody could open is a padlock, the users I made up are a ghost. Paste a link and a throwaway computer opens your project like an impatient judge. You leave with the trophy you're heading for, with your project's name on its base, and the one thing to fix.
 
-At 02:10 India time it goes round my own live projects and pins a note to the counter.
+At 02:10 India time it goes round my own live projects and writes up what it found at the bottom of the page.
 
 ## What happens when you press "Judge it"
 
@@ -60,6 +60,6 @@ Node 22 or newer. No build step.
 
 ## What is new and what isn't
 
-All code was written on 31 December 2026 and 1 January 2027 for Fly.io Hack-mas. The loss history in `data/flops.json` is older: it is my own contest log. The reasons are my reading unless a judge said so. The trophies are my own Blender models (`tools/blender/trophies.py`).
+All code was written on 31 December 2026 and 1 January 2027 for Fly.io Hack-mas. The loss history in `data/flops.json` is older: it is my own contest log. The reasons are my reading unless a judge said so. The trophies are my own Blender models (`tools/blender/`).
 
-MIT licence for the code. Fonts: Alfa Slab One and Work Sans under the SIL Open Font License 1.1 (`public/fonts/OFL.txt`), Yellowtail under the Apache License 2.0 (`public/fonts/Yellowtail-LICENSE.txt`).
+MIT licence for the code. Font: Bricolage Grotesque under the SIL Open Font License 1.1 (`public/fonts/OFL.txt`).

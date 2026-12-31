@@ -8,6 +8,7 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const title = s => s.charAt(0) + s.slice(1).toLowerCase()
   .replace(/\bi\b/g, 'I').replace(/\bme\b/g, 'me');
 const niceDate = d => new Date(d + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+const FIELD = { padlock: '#1B3273', checklist: '#2B2D35', clock: '#4A2262', ghost: '#14503F', crystalball: '#0E4C5C', envelope: '#1B3273', turtle: '#4A2262', emptyframe: '#14503F', four: '#322A74', santa: '#14503F', tape: '#2B2D35', brokenchain: '#2B2D35', megaphone: '#0E4C5C', magnifier: '#2B2D35', blank: '#322A74' };
 const secs = ms => (ms / 1000).toFixed(1) + ' s';
 
 let flops = [];
@@ -18,8 +19,7 @@ function fillShelf() {
   const row = $('#row');
   row.replaceChildren(...flops.map(f => {
     const b = el('button', { type: 'button', className: 'trophy' },
-      el('img', { src: `/t/${f.topper}-s.webp`, alt: '', width: 126, height: 196, decoding: 'async' }),
-      el('span', { className: 'away', ariaHidden: 'true', textContent: 'On the counter' }),
+      el('img', { src: `/t/${f.topper}-s.webp`, alt: '', width: 108, height: 119, decoding: 'async' }),
       el('span', { className: 'tag' }, el('span', { textContent: title(f.award) })));
     b.dataset.id = f.id;
     b.setAttribute('aria-pressed', 'false');
@@ -39,7 +39,8 @@ function fillShelf() {
 
 // The plate text and the drop wait until the trophy image has decoded, so no text floats in the air.
 const hero = (topper, alt, plate, land) => {
-  const img = el('img', { className: 'big', src: `/t/${topper}.webp`, alt, width: 212, height: 330 });
+  document.documentElement.style.setProperty('--field', FIELD[topper] || '#1B3273');
+  const img = el('img', { className: 'big', src: `/t/${topper}.webp`, alt, width: 500, height: 550 });
   const box = el('div', { className: 'hero pending' }, img,
     el('span', { className: 'engraved', ariaHidden: 'true' }, el('span', { textContent: plate })));
   const show = () => { box.classList.remove('pending'); if (land) img.classList.add('land'); requestAnimationFrame(fitPlates); };
@@ -54,7 +55,7 @@ function fitPlates() {
     const t = box.firstElementChild;
     if (!t) continue;
     t.classList.remove('squeezed'); t.style.transform = ''; t.style.width = '';
-    let size = 10.5;
+    let size = 24;
     t.style.fontSize = size + 'px';
     while (t.scrollWidth > t.clientWidth && size > 8) { size -= 0.5; t.style.fontSize = size + 'px'; }
     const room = t.clientWidth, need = t.scrollWidth, k = room / need;
@@ -100,7 +101,7 @@ function showSlip(url, recorded) {
   press('');
   const wait = hero('blank', '', 'You?', true); wait.classList.add('waiting');
   $('#stage').replaceChildren(wait, el('div', { className: 'story' },
-    el('p', { className: 'plate', textContent: 'Engraver standing by' }),
+    el('p', { className: 'plate', textContent: 'Your judge is on its way' }),
     el('p', { className: 'said', textContent: recorded ? `This visit was recorded on ${niceDate(recorded)}. A brand new computer opened the page, made up its mind and was destroyed.` : 'A brand new computer is opening your project right now. It has never seen it before, and it will be destroyed when it has made up its mind.' }),
     recorded ? null : el('p', { className: 'fix', textContent: 'This usually takes about ten seconds.' })));
 }
@@ -200,44 +201,28 @@ async function judge(raw) {
 /* ---------- the trophy to take home ---------- */
 async function download(t, name, clerk, btn) {
   const W = 1080, H = 1350, c = el('canvas', { width: W, height: H }), x = c.getContext('2d');
-  await Promise.all(['60px Yellowtail', '600 30px "Work Sans"', '40px "Alfa Slab One"'].map(f => document.fonts.load(f)));
-  const img = new Image(); img.src = `/t/${t.flop ? t.flop.topper : 'blank'}.webp`; await img.decode();
-  let g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#5d3921'); g.addColorStop(1, '#2e1a0e');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = 'rgba(0,0,0,.14)'; for (let i = 0; i < W; i += 23) x.fillRect(i, 0, 2, H);
-  g = x.createRadialGradient(W / 2, 0, 40, W / 2, 0, 900); g.addColorStop(0, 'rgba(255,232,160,.42)'); g.addColorStop(1, 'rgba(255,232,160,0)');
-  x.fillStyle = g; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#6E1423'; x.fillRect(0, 930, W, H - 930);
-  const ih = 900, iw = ih * 900 / 1400; x.shadowColor = 'rgba(20,0,4,.6)'; x.shadowBlur = 24; x.shadowOffsetX = 18; x.shadowOffsetY = 12;
-  x.drawImage(img, (W - iw) / 2, 60, iw, ih); x.shadowColor = 'transparent';
-  g = x.createLinearGradient(0, 965, 0, 1200); g.addColorStop(0, '#f7d764'); g.addColorStop(1, '#cf9708');
-  x.fillStyle = g; x.fillRect(70, 975, W - 140, 215);
-  x.textAlign = 'center'; x.fillStyle = '#3a2205';
-  const fit = (s, font, max, size) => { do { x.font = font.replace('$', size); size -= 2; } while (x.measureText(s).width > max && size > 18); };
-  fit(name, '600 $px "Work Sans"', 860, 38); x.fillText(name, W / 2, 1040);
-  fit(title(t.award), '$px Yellowtail', 860, 84); x.fillText(title(t.award), W / 2, 1140);
-  x.fillStyle = '#FFF7DC'; x.font = '400 29px "Work Sans"';
-  const words = clerk.split(' '); let line = '', y = 1245;
-  for (const w of words) { if (x.measureText(line + w).width > 900) { x.fillText(line.trim(), W / 2, y); y += 38; line = ''; } line += w + ' '; }
-  x.fillText(line.trim(), W / 2, y);
+  const F = '"Bricolage Grotesque Variable"', topper = t.flop ? t.flop.topper : 'blank';
+  await Promise.all([`800 60px ${F}`, `500 30px ${F}`].map(f => document.fonts.load(f)));
+  const img = new Image(); img.src = `/t/${topper}.webp`; await img.decode();
+  x.fillStyle = FIELD[topper] || '#1B3273'; x.fillRect(0, 0, W, H);
+  const wrap = (s, font, max) => { x.font = font; const out = []; let l = ''; for (const w of s.split(' ')) { if (l && x.measureText(`${l} ${w}`).width > max) { out.push(l); l = w; } else l = l ? `${l} ${w}` : w; } out.push(l); return out; };
+  x.fillStyle = '#FFF7E8'; x.textBaseline = 'top';
+  x.font = `600 38px ${F}`; x.fillText('Participation Trophy', 70, 66);
+  let y = 122, size = 104, lines = wrap(title(t.award), `800 ${size}px ${F}`, W - 140);
+  while (lines.length > 2 && size > 60) { size -= 6; lines = wrap(title(t.award), `800 ${size}px ${F}`, W - 140); }
+  for (const l of lines) { x.fillText(l, 70, y); y += size; }
+  const ih = 1130 - y, iw = ih * 10 / 11;
+  x.shadowColor = 'rgba(0,0,0,.45)'; x.shadowBlur = 40; x.shadowOffsetX = 20; x.shadowOffsetY = 12;
+  x.drawImage(img, (W - iw) / 2, y + 24, iw, ih); x.shadowColor = 'transparent';
+  // the name, on the base, as on the page
+  let ns = 44; const plate = name.length > 28 ? name.slice(0, 27) + '\u2026' : name;
+  do { x.font = `700 ${ns}px ${F}`; ns -= 1; } while (x.measureText(plate).width > iw * .38 && ns > 16);
+  x.fillStyle = '#15120E'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(plate, W / 2, y + 24 + ih * .915);
+  x.fillStyle = '#FFF7E8'; x.textAlign = 'left'; x.textBaseline = 'top';
+  let cy = 1190; for (const l of wrap(clerk, `500 34px ${F}`, W - 140)) { x.fillText(l, 70, cy); cy += 42; }
   const a = el('a', { download: 'participation-trophy.png', href: c.toDataURL('image/png') }); a.click();
   btn.textContent = 'Downloaded';
 }
-
-/* ---------- the lights ---------- */
-function hangLights() {
-  const box = $('.bulbs'), w = box.offsetWidth, h = box.offsetHeight, gap = innerWidth < 600 ? 30 : 44;
-  const spots = [], across = Math.round(w / gap), down = Math.max(1, Math.round(h / gap));
-  for (let i = 0; i <= across; i++) spots.push([i * w / across, 0], [i * w / across, h]);
-  for (let i = 1; i < down; i++) spots.push([0, i * h / down], [w, i * h / down]);
-  const paint = ['#ff3b30', '#ffd23f', '#35c759', '#3d8bff', '#ff7ac6'];
-  box.replaceChildren(...spots.map(([x, y], i) => {
-    const b = el('li'); b.style.cssText = `left:${x}px;top:${y}px`;
-    b.style.setProperty('--c', paint[i % 5]); b.style.setProperty('--d', `${-(i % 5) * .48}s`);
-    return b;
-  }));
-}
-hangLights(); addEventListener('resize', hangLights);
 
 /* ---------- open the shop ---------- */
 $('#pad').onsubmit = e => { e.preventDefault(); judge($('#url').value); };
@@ -245,7 +230,7 @@ $('#sample').onclick = playSample;
 $('#again').onclick = () => { backToPad(''); $('#url').focus(); };
 const shop = await (await fetch('/api/cabinet')).json();
 flops = shop.flops;
-$('#record').textContent = `${shop.contests} contests entered. ${shop.prizes} won. Pick up a trophy to see how I lost.`;
+$('#record').textContent = `${shop.contests} contests entered. ${shop.prizes} won.`;
 fillShelf();
 pick('mutant', false);
 

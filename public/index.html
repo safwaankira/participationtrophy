@@ -12,33 +12,29 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#6E1423">
+<meta name="theme-color" content="#1B3273">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preload" href="/fonts/alfa.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/shop.css">
 </head>
 <body>
-<header class="sign">
-  <div class="lightbox">
-    <ul class="bulbs" aria-hidden="true"></ul>
-    <h1>Participation Trophy</h1>
-    <p id="record">78 contests entered. 6 won. Pick up a trophy to see how I lost.</p>
-  </div>
+<header class="top">
+  <h1>Participation Trophy</h1>
+  <p id="record">78 contests entered. 6 won.</p>
 </header>
 
 <main class="shop">
   <section class="counter-pad" aria-labelledby="ask">
     <form id="pad" class="pad" novalidate>
-      <span class="burst" aria-hidden="true">Free engraving</span>
       <h2 id="ask">Which of my losses are you about to repeat?</h2>
-      <p>Paste a live page or a GitHub repo. A throwaway computer opens it like an impatient judge. You get the trophy you're heading for and the one thing to fix.</p>
-      <label for="url">Your project's link</label>
-      <input id="url" name="url" type="url" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="off" placeholder="https://" aria-describedby="padnote">
-      <p id="padnote" class="padnote" role="status"></p>
-      <div class="padbuttons">
+      <p>A brand new computer opens your page or repo like an impatient judge. You get the trophy you're heading for and the one thing to fix.</p>
+      <label for="url" class="quiet">Your project's link</label>
+      <div class="field">
+      <input id="url" name="url" type="url" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="off" placeholder="Paste a link to your project" aria-describedby="padnote">
         <button type="submit" class="go">Judge it</button>
-        <button type="button" class="sample" id="sample">Judge a sample</button>
       </div>
+      <p id="padnote" class="padnote" role="status"></p>
+      <button type="button" class="sample" id="sample">Judge a sample</button>
     </form>
     <div id="slipwrap" class="pad slip" hidden>
       <h2 id="sliptitle">Order slip</h2>
