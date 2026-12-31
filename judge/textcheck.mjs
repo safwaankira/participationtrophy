@@ -37,14 +37,26 @@ const DETECTS = /\b(?:identif\w*|detect\w*|flag\w*|spot\w*|catch\w*|uncover\w*|e
 // A repo layout row ("| `data/` | Sample data |") describes a folder, not the users.
 const FOLDER_ROW = /^\|?\s*-?\s*`[^`]*\/`/;
 
+// A phrase of up to 6 words wholly inside quotes or backticks only names a thing
+// ('1 "made-up users"', “sample data”, `fake users`); it is a mention, not a statement.
+// Masked with spaces so positions in the sentence stay the same.
+const MENTION = /"([^"\n]{1,80})"|“([^“”\n]{1,80})”|‘([^‘’\n]{1,80})’|`([^`\n]{1,80})`|(?<![\p{L}\p{N}])'([^'\n]{1,80})'(?![\p{L}\p{N}])/gu;
+export function maskMentions(s) {
+  return String(s || '').replace(MENTION, (all, ...g) => {
+    const inner = g.slice(0, 5).find(x => x !== undefined) || '';
+    return countWords(inner) <= 6 ? ' '.repeat(all.length) : all;
+  });
+}
+
 /** Returns {quote, sentence} for the first sentence that says the data or users are not real, or null. */
 export function findMadeUp(text, max = 160) {
   for (const s of sentences(text)) {
+    const said = maskMentions(s);
     for (const re of PATTERNS) {
-      const m = re.exec(s);
+      const m = re.exec(said);
       if (!m) continue;
       if (IGNORE_IF_ONLY.some(r => r.test(m[0])) && !/\b(?:shown|here|this (?:app|demo|page|site)|on this)\b/i.test(s)) continue;
-      if (DETECTS.test(s.slice(0, m.index)) || FOLDER_ROW.test(s)) continue;
+      if (DETECTS.test(said.slice(0, m.index)) || FOLDER_ROW.test(s)) continue;
       return { quote: clip(s, m.index, m[0].length, max), match: m[0] };
     }
   }

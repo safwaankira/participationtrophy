@@ -19,6 +19,7 @@ function fillShelf() {
   row.replaceChildren(...flops.map(f => {
     const b = el('button', { type: 'button', className: 'trophy' },
       el('img', { src: `/t/${f.topper}-s.webp`, alt: '', width: 126, height: 196, decoding: 'async' }),
+      el('span', { className: 'away', ariaHidden: 'true', textContent: 'On the counter' }),
       el('span', { className: 'tag' }, el('span', { textContent: title(f.award) })));
     b.dataset.id = f.id;
     b.setAttribute('aria-pressed', 'false');
@@ -108,7 +109,7 @@ function showResult(r) {
     if (t.flop) {
       const b = el('a', { href: '#row', textContent: title(t.flop.award) });
       b.onclick = e => { e.preventDefault(); pick(t.flop.id, true); };
-      story.append(el('p', { className: 'where' }, 'I lost this way too: ', b, `, ${t.flop.contest}.`));
+      story.append(el('p', { className: 'where' }, `I lost this way too, at ${t.flop.contest}: `, b, '.'));
     }
     const take = el('button', { type: 'button', className: 'take', textContent: 'Download trophy' });
     take.onclick = () => download(t, name, r.clerk, take);

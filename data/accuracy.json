@@ -14,7 +14,7 @@
   "missing_piece": { "found": 5, "checked": 5, "true": 3, "arguable": 2, "false": 0 },
   "no_live_page": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
   "one_day_build": { "found": 23, "checked": 23, "true": 21, "arguable": 2, "false": 0 },
-  "made_up_user": { "found": 27, "checked": 27, "true": 22, "arguable": 4, "false": 1 },
+  "made_up_user": { "found": 26, "checked": 26, "true": 21, "arguable": 4, "false": 1 },
   "unproven_claim": { "found": 15, "checked": 15, "true": 8, "arguable": 3, "false": 4 },
   "sideways_scroll": { "found": 2, "checked": 2, "true": 1, "arguable": 1, "false": 0 },
   "default_title": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },

@@ -1,7 +1,7 @@
 // GitHub repo checks. All GitHub access goes through an injected ghFetch(path) that
 // resolves {status, body} (body already parsed JSON), so tests use fixtures and
 // production can use a gateway. Optional checkLink(url) resolves {status, code}.
-import { findMadeUp } from '../judge/textcheck.mjs';
+import { findMadeUp, maskMentions } from '../judge/textcheck.mjs';
 
 export const MAX_COMMITS = 300;
 const PER_PAGE = 100;
@@ -102,7 +102,7 @@ const BOUND = /(?:at least|at most|up to|within|below|above|under|over|more than
 
 /** A line is a claim if one of its sentences holds a result number and a result word. */
 export function isClaimLine(line, context = '') {
-  const parts = stripUrls(line).split(/(?<=[.!?;])\s+(?=[A-Z*_(\["'`])/);
+  const parts = maskMentions(stripUrls(line)).split(/(?<=[.!?;])\s+(?=[A-Z*_(\["'`])/);
   return parts.some(p => isClaimSentence(p.replace(BOUND, ' '), context));
 }
 

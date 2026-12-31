@@ -194,3 +194,28 @@ describe('small parts', () => {
     assert.equal(s.days, 2);
   });
 });
+
+describe('a quoted name is a mention, not a statement', () => {
+  test('made-up users: statements still fire', () => {
+    for (const t of ['These users are fictional.', 'All customer data is synthetic.', 'We show fake users on the dashboard.', 'Every quote below is a "real" one, but the users are fictional.'])
+      assert.ok(findMadeUp(t), t);
+  });
+  test('made-up users: short quoted names do not', () => {
+    for (const t of [
+      'The 6 wrong ones: 4 "claims with no proof", 1 "too much to read" and 1 "made-up users".',
+      'It flags “sample data” on a page.',
+      'The check is called `fake users`.',
+      "Kinds: 'demo data' and 'fictional users'.",
+      'A finding named ‘synthetic data’ shows here.',
+    ]) assert.equal(findMadeUp(t), null, t);
+  });
+  test('a long quoted passage is still a statement', () => {
+    assert.ok(findMadeUp('The footer says "all of the people and companies shown on this page are fictional".'));
+  });
+  test('unproven claims: statements still fire, quoted names do not', () => {
+    assert.equal(isClaimLine('Our model is 40% more accurate than GPT.'), true);
+    assert.equal(isClaimLine('It catches lines like "40% more accurate" with no link.'), false);
+    assert.equal(isClaimLine('A claim such as `3x faster than SQLite` needs a benchmark.'), false);
+    assert.equal(isClaimLine('It said “cuts cost by 62%” and it did.'), false);
+  });
+});

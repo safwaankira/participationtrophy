@@ -154,7 +154,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
       }
       Object.assign(j, { state: 'done', title, trophy: v.trophy, clerk: v.clerk, fix: fixFor(v.trophy),
         also: v.findings.slice(1).map(f => f.say), couldNotTell: v.couldNotTell, checked: v.checked,
-        shots: (j.photos || []).map(w => ({ src: `/api/inspect/${j.id}/shot/${w}`, alt: `The project on a ${w === 'phone' ? 'phone' : 'laptop'}, as the judge saw it`, caption: w === 'phone' ? 'On a phone' : v.trophy ? null : 'What the judge saw' })) });
+        shots: (j.photos || []).map(w => ({ src: `/api/inspect/${j.id}/shot/${w}`, alt: `The project on a ${w === 'phone' ? 'phone' : 'laptop'}, as the judge saw it`, caption: w === 'phone' ? 'Phone' : v.trophy ? null : 'What the judge saw' })) });
       save(j);
     } catch (e) {
       console.error('inspection failed', j.id, String(e.message || e).slice(0, 200));
