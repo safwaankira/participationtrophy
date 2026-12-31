@@ -1,57 +1,61 @@
 {
- "id": "a4ceb42f1beb1f32e3b17db3a53c86ba",
- "at": 1798734256486,
+ "id": "884ea2ad437c8c494afbb673ae34f345",
+ "at": 1798751524151,
  "kind": "visitor",
  "state": "done",
- "url": "https://github.com/safwaankira/coldexit",
+ "url": "https://github.com/safwaankira/participationtrophy",
  "steps": [
   {
-   "label": "Read the repo: 16 commits",
-   "ms": 6028
+   "label": "Read the repo: 43 commits",
+   "ms": 1018
   },
   {
    "label": "Hired a fresh judge",
-   "ms": 1031
+   "ms": 1761
   },
   {
    "label": "Judge looked at the page",
-   "ms": 9701
+   "ms": 6024
   },
   {
    "label": "Developed the photos",
-   "ms": 58
+   "ms": 51
   },
   {
    "label": "Let the judge go",
-   "ms": 213
+   "ms": 357
+  },
+  {
+   "label": "Engraved the plate",
+   "ms": 1196
   }
  ],
- "title": "coldexit",
+ "title": "participationtrophy",
  "photos": [
   "desktop",
   "phone"
  ],
  "trophy": {
   "reason": "one_day_build",
-  "award": "ONE NIGHT ONLY!",
-  "say": "All 16 commits landed within 9.7 hours.",
+  "award": "ALL 43 COMMITS IN 7.7 HOURS",
+  "say": "All 43 commits landed within 7.7 hours.",
   "evidence": {
-   "commits": 16,
-   "hours": 9.7,
-   "first": "2026-12-30T11:48:28.000Z",
-   "last": "2026-12-30T21:33:10.000Z"
+   "commits": 43,
+   "hours": 7.7,
+   "first": "2026-12-31T13:31:55.000Z",
+   "last": "2026-12-31T21:11:50.000Z"
   },
   "flop": {
-   "id": "stale",
-   "award": "FRESHEST LOSS IN THE SHOP",
-   "contest": "Build with CMC, round 2",
-   "date": "2026-12-31",
-   "rule": "Leave time for a second look.",
+   "id": "lastday",
+   "award": "BEST LAST-MINUTE EFFORT",
+   "contest": "poidh Wrapped 2026",
+   "date": "2026-12-25",
+   "rule": "File a working version early, then improve it in public.",
    "topper": "clock"
   },
-  "source": "template"
+  "source": "model"
  },
- "clerk": "16 commits inside 9.7 hours. File early next time and improve it in public.",
+ "clerk": "43 commits inside 7.7 hours. File early next time and improve it in public.",
  "fix": "Send a working version early, then keep improving it.",
  "also": [],
  "couldNotTell": [],
@@ -69,18 +73,18 @@
   {
    "check": "slow",
    "result": "passed",
-   "value": 894
+   "value": 137
   },
   {
    "check": "too_much_to_read",
    "result": "passed",
-   "value": 25
+   "value": 156
   },
   {
    "check": "missing_piece",
    "result": "passed",
    "value": {
-    "checked": 1,
+    "checked": 5,
     "dead": 0,
     "unsure": 0
    }
@@ -88,15 +92,15 @@
   {
    "check": "no_live_page",
    "result": "passed",
-   "value": "https://coldexit.fly.dev/"
+   "value": "https://participationtrophy-b6vdx.sprites.app/"
   },
   {
    "check": "one_day_build",
    "result": "flagged",
    "value": {
-    "commits": 16,
+    "commits": 43,
     "days": 1,
-    "hours": 9.7
+    "hours": 7.7
    }
   },
   {
@@ -119,13 +123,13 @@
   {
    "check": "default_title",
    "result": "passed",
-   "value": "Cold Exit"
+   "value": "Participation Trophy"
   },
   {
    "check": "no_preview",
    "result": "passed",
    "value": {
-    "ogImage": "https://coldexit.fly.dev/assets/cover.jpg",
+    "ogImage": "https://participationtrophy-b6vdx.sprites.app/og.png",
     "twitterImage": null,
     "ogTitle": true
    }
@@ -140,8 +144,8 @@
   {
    "src": "/sample/phone.jpg",
    "alt": "The project on a phone, as the judge saw it",
-   "caption": "On a phone"
+   "caption": "Phone"
   }
  ],
- "recorded": "2026-12-31"
+ "recorded": "2027-01-01"
 }
