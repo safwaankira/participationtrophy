@@ -147,7 +147,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
           const lines = await ask({ reason: v.trophy.reason, say: v.trophy.say, evidence: v.trophy.evidence, title });
           if (lines) { run('INSERT INTO spend VALUES(?,?)', now(), lines.usd); v = await verdict(page, repo, { ...opts, lines }); }
         } catch (e) { // the written lines are good enough; a model with no credit is left alone for a while
-          if (e?.status === 402 || e?.status === 403) modelOffUntil = now() + L.modelOffMs;
+          if (e?.status === 401 || e?.status === 402 || e?.status === 403) modelOffUntil = now() + L.modelOffMs;
           else if (e?.name === 'TimeoutError') modelOffUntil = now() + L.modelSlowMs;
         }
         done('Engraved the plate');

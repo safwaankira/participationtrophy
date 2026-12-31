@@ -24,7 +24,7 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 | A checkpoint as the clean judge every visit starts from | `tools/deploy.sh` |
 | GitHub connector: reads public repos. The shop never holds the token, and private repos look exactly like missing ones | `src/connectors.mjs`, `test/shop.test.mjs` |
 | Pinecone connector: picks the closest of my losses among those with the same reason. Median 82 ms from inside the Sprite. It agreed with plain word matching on 10 of 16 test cases; of the 6 where it differed, we read its pick as better or equal in 2 and claim nothing about the other 4. When it has no answer, word matching decides, and `/api/proof` counts both | `src/pinecone.mjs`, `src/shop.mjs` |
-| Custom API connector (DeepSeek), optional: would write the engraving, with a $3 cap in code. **It is off right now**: the shop is not on that connector's access list, so every engraving is a written line, and the page says so | `src/connectors.mjs`, `src/shop.mjs` |
+| Custom API connector (DeepSeek), optional: would write the engraving, with a $3 cap in code. **It is off right now**: the shop is on the connector's access list, but DeepSeek refuses the key stored in it, so every engraving is a written line, and the page says so | `src/connectors.mjs`, `src/shop.mjs` |
 | Automation: the night round, then back to sleep | `src/nightly.mjs` |
 | Egress policy on the judge, inherited by every fork | `tools/deploy.sh` |
 

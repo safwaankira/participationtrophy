@@ -310,3 +310,12 @@ test('engravingBy is true to the state the shop is in', async () => {
   t += 31 * 60000;
   assert.equal(shop.proof().engravingBy, 'a language model');
 });
+
+test('a model whose key is refused (401) is left alone like one with no credit', async () => {
+  let asked = 0;
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, ask: async () => { asked++; throw Object.assign(new Error('model answered 401'), { status: 401 }); } });
+  await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  await finish(shop, (await shop.inspect('https://a.example/', 'b')).body.id);
+  assert.equal(asked, 1);
+  assert.equal(shop.proof().engravingBy, 'written lines');
+});
