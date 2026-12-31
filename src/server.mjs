@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createShop, visitorAddress, describeHeaders } from './shop.mjs';
+import { publicKey, signedVisitor } from './visitor.mjs';
 import { sprites, local } from './driver.mjs';
 import { githubGet, askClerk } from './connectors.mjs';
 import { nightRun } from './nightly.mjs';
@@ -38,7 +39,9 @@ const json = (res, status, body) => { res.writeHead(status, { ...HEAD, 'content-
 // Only the one header the Sprite proxy really sets is trusted (CLIENT_IP_HEADER), and only on a Sprite.
 // LOG_HEADER_NAMES=1: for requests to / only, log header names and the shape of address headers, never values.
 const logHeaderNames = process.env.LOG_HEADER_NAMES === '1';
-const address = req => visitorAddress(req.headers, req.socket.remoteAddress, onSprite ? process.env.CLIENT_IP_HEADER : '');
+// A visitor address signed by the front app (src/visitor.mjs) wins; otherwise exactly the old rule.
+const visitorKey = publicKey(process.env.VISITOR_PUBLIC_KEY || undefined);
+const address = req => signedVisitor(req.headers, visitorKey) || visitorAddress(req.headers, req.socket.remoteAddress, onSprite ? process.env.CLIENT_IP_HEADER : '');
 
 const server = http.createServer(async (req, res) => {
   try {
