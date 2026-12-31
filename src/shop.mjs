@@ -8,7 +8,7 @@ import { checkRepo, parseRepoUrl } from './repo.mjs';
 import { verdict } from './verdict.mjs';
 import { publicGitHub } from './connectors.mjs';
 
-export const LIMITS = { perHour: 6, perDay: 250, atOnce: 2, waiting: 6, keepMs: 24 * 36e5, spendUsd: 3 };
+export const LIMITS = { perHour: 6, perDay: 250, atOnce: 2, waiting: 6, keepMs: 24 * 36e5, spendUsd: 3, modelOffMs: 30 * 60000 };
 
 export const FIX = {
   broken_page: 'Open the live link yourself after every deploy.',
@@ -36,6 +36,19 @@ export function visitorAddress(headers, socketAddress, trusted) {
   return last || socketAddress;
 }
 
+/** For finding out which header the proxy sets: header NAMES, and for address-like names only
+ *  whether there are one or several entries and whether any equals the socket address. No values. */
+export function describeHeaders(headers, socketAddress) {
+  const names = Object.keys(headers).map(n => n.toLowerCase()).sort();
+  const sock = String(socketAddress || '').replace(/^::ffff:/, '');
+  const address = {};
+  for (const n of names.filter(n => /ip|forwarded|client/i.test(n))) {
+    const entries = String(headers[n] ?? '').split(',').map(s => s.trim()).filter(Boolean);
+    address[n] = { entries: entries.length > 1 ? 'several' : entries.length ? 'one' : 'none', anyEqualsSocket: entries.some(e => e.replace(/^\[|\]$/g, '').replace(/^::ffff:/, '') === sock) };
+  }
+  return { names, address };
+}
+
 export function createShop({ driver, github, ask = null, scorer, scorerName = 'word overlap', dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
   const L = { ...LIMITS, ...limits };
   const shots = path.join(dataDir, 'shots');
@@ -51,6 +64,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   const salt = randomBytes(32); // forgotten on restart, so stored hashes can't be turned back into addresses
   const queue = []; let busy = 0;
+  let modelOffUntil = 0; // set when the model connector says it has no credit (402/403)
 
   const save = j => run('INSERT INTO jobs VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, body=excluded.body', j.id, j.at, j.kind, j.state, JSON.stringify(j));
   const load = id => { const r = one('SELECT body FROM jobs WHERE id=?', id); return r ? JSON.parse(r.body) : null; };
@@ -114,12 +128,14 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
       const title = (j.title || page?.title || new URL(j.url).hostname).slice(0, 60);
       const opts = { flops, scorer, title };
       let v = await verdict(page, repo, opts);
-      if (v.trophy && ask && spent() < L.spendUsd) {
+      if (v.trophy && ask && spent() < L.spendUsd && now() >= modelOffUntil) {
         const done = step(j, 'Engraving');
         try {
           const lines = await ask({ reason: v.trophy.reason, say: v.trophy.say, evidence: v.trophy.evidence, title });
           if (lines) { run('INSERT INTO spend VALUES(?,?)', now(), lines.usd); v = await verdict(page, repo, { ...opts, lines }); }
-        } catch { /* the written lines are good enough */ }
+        } catch (e) { // the written lines are good enough; a model with no credit is left alone for a while
+          if (e?.status === 402 || e?.status === 403) modelOffUntil = now() + L.modelOffMs;
+        }
         done('Engraved the plate');
       }
       Object.assign(j, { state: 'done', title, trophy: v.trophy, clerk: v.clerk, fix: v.trophy ? FIX[v.trophy.reason] : null,

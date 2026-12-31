@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createShop, FIX, visitorAddress } from '../src/shop.mjs';
-import { publicGitHub } from '../src/connectors.mjs';
+import { createShop, FIX, visitorAddress, describeHeaders } from '../src/shop.mjs';
+import { publicGitHub, askClerk, MODEL_TIMEOUT_MS } from '../src/connectors.mjs';
 import { nightRun } from '../src/nightly.mjs';
 import { ORDER } from '../src/verdict.mjs';
 
@@ -153,4 +153,54 @@ test('visitor address trusts only the one configured header, and only its last e
   assert.equal(visitorAddress({ 'fly-client-ip': '2.2.2.2' }, sock, 'x-forwarded-for'), sock);
   assert.equal(visitorAddress({ 'x-forwarded-for': ['1.1.1.1', '2.2.2.2'] }, sock, 'x-forwarded-for'), sock);
   assert.equal(visitorAddress({ 'x-forwarded-for': ' , ' }, sock, 'x-forwarded-for'), sock);
+});
+
+test('a model with no credit (402/403) is skipped for 30 minutes, with no Engraving step', async () => {
+  let t = 1_800_000_000_000, asked = 0;
+  const ask = async () => { asked++; throw Object.assign(new Error('model answered 403'), { status: 403 }); };
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, ask, now: () => t });
+  const a = await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(asked, 1); assert.equal(a.state, 'done'); assert.ok(a.trophy.award);
+  t += 29 * 60000;
+  const b = await finish(shop, (await shop.inspect('https://a.example/', 'b')).body.id);
+  assert.equal(asked, 1); assert.equal(b.state, 'done'); assert.ok(b.trophy.award);
+  assert.ok(!b.steps.some(s => /Engrav/.test(s.label)), 'no Engraving step while the model is out of credit');
+  t += 2 * 60000;
+  await finish(shop, (await shop.inspect('https://a.example/', 'c')).body.id);
+  assert.equal(asked, 2);
+});
+
+test('other model failures are not remembered', async () => {
+  let asked = 0;
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, ask: async () => { asked++; throw Object.assign(new Error('model answered 500'), { status: 500 }); } });
+  await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  await finish(shop, (await shop.inspect('https://a.example/', 'b')).body.id);
+  assert.equal(asked, 2);
+});
+
+test('the model call gives up within 5 s and reports the status it got', async () => {
+  assert.ok(MODEL_TIMEOUT_MS <= 5000);
+  const ans = { reason: 'slow', say: 's', evidence: [], title: 't' };
+  const e = await askClerk(ans, { connection: 'c', fetchImpl: async () => new Response('{}', { status: 402 }) }).catch(x => x);
+  assert.equal(e.status, 402);
+  const t0 = Date.now();
+  const hang = (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(o.signal.reason)));
+  const keep = setTimeout(() => {}, 2000); // AbortSignal.timeout does not hold the event loop open
+  const h = await askClerk(ans, { connection: 'c', fetchImpl: hang, timeoutMs: 50 }).catch(x => x);
+  clearTimeout(keep);
+  assert.equal(h.name, 'TimeoutError'); assert.ok(Date.now() - t0 < 1000);
+  assert.equal(await askClerk(ans, { connection: '' }), null);
+});
+
+test('header description has names and shapes, never values', () => {
+  const h = { host: 'secret-host.example', 'x-forwarded-for': '198.51.100.7, 10.0.0.9', 'fly-client-ip': '10.0.0.9', 'x-real-ip': '203.0.113.5', authorization: 'Bearer abc', 'x-sprite-name': 'participationtrophy' };
+  const d = describeHeaders(h, '10.0.0.9');
+  assert.deepEqual(d.names, ['authorization', 'fly-client-ip', 'host', 'x-forwarded-for', 'x-real-ip', 'x-sprite-name']);
+  assert.deepEqual(d.address, {
+    'fly-client-ip': { entries: 'one', anyEqualsSocket: true },
+    'x-forwarded-for': { entries: 'several', anyEqualsSocket: true },
+    'x-real-ip': { entries: 'one', anyEqualsSocket: false },
+  });
+  const text = JSON.stringify(d);
+  for (const v of ['198.51.100.7', '10.0.0.9', '203.0.113.5', 'abc', 'secret-host', 'participationtrophy']) assert.ok(!text.includes(v), v);
 });

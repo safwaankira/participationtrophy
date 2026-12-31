@@ -2,7 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { createShop, visitorAddress } from './shop.mjs';
+import { createShop, visitorAddress, describeHeaders } from './shop.mjs';
 import { sprites, local } from './driver.mjs';
 import { githubGet, askClerk } from './connectors.mjs';
 import { nightRun } from './nightly.mjs';
@@ -12,6 +12,9 @@ const onSprite = process.env.JUDGE_DRIVER === 'sprites';
 const dataDir = process.env.DATA_DIR || path.join(root, 'var');
 const book = JSON.parse(fs.readFileSync(path.join(root, 'data/flops.json'), 'utf8'));
 const samplePath = path.join(root, 'data/sample.json');
+const accuracyPath = path.join(root, 'data/accuracy.json');
+// Hand-checked precision, written by the verify run. Shown only when the file exists.
+const accuracy = () => { try { return { accuracy: JSON.parse(fs.readFileSync(accuracyPath, 'utf8')) }; } catch { return {}; } };
 const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(), ask: askClerk, dataDir, flops: book });
 
 const nightKey = Buffer.from(randomBytes(24).toString('hex'));
@@ -26,11 +29,14 @@ files.set('/', files.get('/index.html'));
 const HEAD = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" };
 const json = (res, status, body) => { res.writeHead(status, { ...HEAD, 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
 // Only the one header the Sprite proxy really sets is trusted (CLIENT_IP_HEADER), and only on a Sprite.
+// LOG_HEADER_NAMES=1: for requests to / only, log header names and the shape of address headers, never values.
+const logHeaderNames = process.env.LOG_HEADER_NAMES === '1';
 const address = req => visitorAddress(req.headers, req.socket.remoteAddress, onSprite ? process.env.CLIENT_IP_HEADER : '');
 
 const server = http.createServer(async (req, res) => {
   try {
     const p = new URL(req.url, 'http://shop').pathname;
+    if (logHeaderNames && p === '/') console.log('headers', JSON.stringify(describeHeaders(req.headers, req.socket.remoteAddress)));
     if (req.method === 'POST' && p === '/api/inspect') {
       let raw = ''; for await (const c of req) { raw += c; if (raw.length > 2000) return json(res, 413, { message: 'Paste one link.' }); }
       let body; try { body = JSON.parse(raw); } catch { return json(res, 400, { message: 'Paste one link.' }); }
@@ -43,7 +49,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, await nightRun(shop, path.join(root, 'data/mine.json')));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { message: 'Not here.' });
-    if (p === '/api/cabinet') return json(res, 200, { ...book, night: shop.lastNight(), proof: shop.proof() });
+    if (p === '/api/cabinet') return json(res, 200, { ...book, night: shop.lastNight(), proof: shop.proof(), ...accuracy() });
     if (p === '/api/proof') return json(res, 200, shop.proof());
     if (p === '/api/sample') return fs.existsSync(samplePath) ? json(res, 200, JSON.parse(fs.readFileSync(samplePath, 'utf8'))) : json(res, 404, { message: 'No sample yet.' });
     const m = /^\/api\/inspect\/([0-9a-f]{32})(?:\/shot\/(desktop|phone))?$/.exec(p);
