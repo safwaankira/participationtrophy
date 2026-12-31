@@ -1,0 +1,41 @@
+{
+ "asOf": "2026-12-31",
+ "demos": 100,
+ "judged": 99,
+ "trophies": 88,
+ "trophiesPageAlone": 82,
+ "clean": 12,
+ "couldNotJudge": 1,
+ "findings": {
+  "broken_page": { "found": 7, "checked": 7, "true": 6, "arguable": 1, "false": 0 },
+  "locked_door": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
+  "slow": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
+  "too_much_to_read": { "found": 16, "checked": 16, "true": 12, "arguable": 3, "false": 1 },
+  "missing_piece": { "found": 5, "checked": 5, "true": 3, "arguable": 2, "false": 0 },
+  "no_live_page": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
+  "one_day_build": { "found": 23, "checked": 23, "true": 21, "arguable": 2, "false": 0 },
+  "made_up_user": { "found": 27, "checked": 27, "true": 22, "arguable": 4, "false": 1 },
+  "unproven_claim": { "found": 15, "checked": 15, "true": 8, "arguable": 3, "false": 4 },
+  "sideways_scroll": { "found": 2, "checked": 2, "true": 1, "arguable": 1, "false": 0 },
+  "default_title": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
+  "no_preview": { "found": 65, "checked": 45, "true": 45, "arguable": 0, "false": 0 }
+ },
+ "medianMs": 3214,
+ "p95Ms": 10451,
+ "beforeFixes": {
+  "broken_page": { "found": 12, "checked": 12, "true": 7, "arguable": 0, "false": 5 },
+  "locked_door": { "found": 2, "checked": 2, "true": 1, "arguable": 0, "false": 1 },
+  "slow": { "found": 1, "checked": 1, "true": 0, "arguable": 1, "false": 0 },
+  "too_much_to_read": { "found": 14, "checked": 14, "true": 11, "arguable": 3, "false": 0 },
+  "missing_piece": { "found": 11, "checked": 11, "true": 2, "arguable": 3, "false": 6 },
+  "no_live_page": { "found": 3, "checked": 3, "true": 1, "arguable": 0, "false": 2 },
+  "one_day_build": { "found": 23, "checked": 23, "true": 21, "arguable": 2, "false": 0 },
+  "made_up_user": { "found": 32, "checked": 32, "true": 20, "arguable": 4, "false": 8 },
+  "unproven_claim": { "found": 44, "checked": 44, "true": 9, "arguable": 8, "false": 27 },
+  "sideways_scroll": { "found": 2, "checked": 2, "true": 1, "arguable": 1, "false": 0 },
+  "default_title": { "found": 1, "checked": 1, "true": 1, "arguable": 0, "false": 0 },
+  "no_preview": { "found": 63, "checked": 37, "true": 36, "arguable": 1, "false": 0 }
+ },
+ "beforeFixesTotals": { "judged": 100, "trophies": 96, "trophiesPageAlone": 86, "clean": 4, "couldNotJudge": 0, "medianMs": 4189, "p95Ms": 13611 },
+ "method": "Local judge on each public demo link, 3 at a time, plus the repo checks through GitHub GETs. Each finding checked by eye: screenshots for page findings, dead links requested again, raw HTML for titles and preview tags, README lines for claims and made-up data, commits recounted. no_preview: every case where it decided the trophy plus a random 25 of the rest. Times are the judge's own visit time on a laptop, not the Sprite. Sites change between runs, so the before and after sets differ a little."
+}
