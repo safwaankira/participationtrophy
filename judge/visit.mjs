@@ -2,13 +2,85 @@
 // The cold judge: loads one page like an impatient stranger and reports what it saw.
 // CLI: node judge/visit.mjs <url> --out <dir>
 // stdout: one JSON object at the end. stderr: one JSON line per step.
+// Exit codes: 0 = a result was printed (whatever it found), 1 = hard limit or judge error, 2 = usage.
 // It never clicks, types or submits. It only loads pages.
+// The CLI has no switch for local addresses: only code (the tests) can pass allowLocal.
 import { chromium } from 'playwright';
 import fs from 'node:fs/promises';
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import net from 'node:net';
+import os from 'node:os';
+import tls from 'node:tls';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkUrl, checkUrlSyntax, checkHost, safeRequest, USER_AGENT, MAX_REDIRECTS } from './urlcheck.mjs';
+import { checkUrl, checkUrlSyntax, checkHost, safeRequest, isPublicAddress, USER_AGENT, MAX_REDIRECTS } from './urlcheck.mjs';
 import { findMadeUp } from './textcheck.mjs';
+
+// ---- Inside a Sprite: the egress proxy re-signs HTTPS with a per-fork CA ----
+export const EGRESS_CA = '/.fly/run/egress/egress-ca.pem';
+export const NSS_NICK = 'sprite-egress';
+let baseCAs = null;
+
+/**
+ * If the Sprite egress CA exists, trust it: import it into Chromium's NSS store
+ * (create the db once, delete then add) and add it to Node's default CAs, because
+ * route.fetch and the link checks do their TLS in Node. Certificate checks are never turned off.
+ * Returns {active:false} (no CA: the Mac), {active:true} or {active:true, error}.
+ */
+export function prepareTrust({ caPath = EGRESS_CA, certutil = 'certutil', nssDir = path.join(os.homedir(), '.pki', 'nssdb'), run = spawnSync } = {}) {
+  if (!existsSync(caPath)) return { active: false };
+  const db = `sql:${nssDir}`;
+  const cu = args => {
+    const r = run(certutil, args, { encoding: 'utf8', timeout: 15000 });
+    if (r.error && r.error.code === 'ENOENT') throw new Error('certutil is missing (install libnss3-tools), so the Sprite egress certificate could not be trusted');
+    if (r.error) throw new Error(`certutil failed: ${r.error.message}`);
+    return r;
+  };
+  try {
+    if (!existsSync(path.join(nssDir, 'cert9.db'))) {
+      mkdirSync(nssDir, { recursive: true });
+      const n = cu(['-d', db, '-N', '--empty-password']);
+      if (n.status !== 0) throw new Error(`certutil could not create the certificate store: ${String(n.stderr).trim().slice(0, 100)}`);
+    }
+    cu(['-d', db, '-D', '-n', NSS_NICK]); // fails harmlessly when absent
+    const a = cu(['-d', db, '-A', '-t', 'C,,', '-n', NSS_NICK, '-i', caPath]);
+    if (a.status !== 0) throw new Error(`certutil could not add the Sprite egress certificate: ${String(a.stderr).trim().slice(0, 100)}`);
+    baseCAs ??= tls.getCACertificates('default');
+    tls.setDefaultCACertificates([...baseCAs, readFileSync(caPath, 'utf8')]);
+    return { active: true };
+  } catch (e) {
+    return { active: true, error: String(e.message || e) };
+  }
+}
+
+// Chromium never resolves these itself (all page requests are also fetched and checked in Node).
+export const LAUNCH_ARGS = [
+  '--disable-dev-shm-usage', '--no-first-run', '--disable-features=MediaRouter,DialMediaRouteProvider',
+  '--host-resolver-rules=MAP sprite.internal ~NOTFOUND, MAP *.internal ~NOTFOUND, MAP localhost ~NOTFOUND',
+];
+
+/** Fast name check used before anything else in the route: internal names and non-public IP literals. */
+export function blockedHost(hostname, { allowLocal = false } = {}) {
+  let h = String(hostname || '').toLowerCase().replace(/\.$/, '');
+  if (h.startsWith('[') && h.endsWith(']')) h = h.slice(1, -1);
+  if (allowLocal && h === '127.0.0.1') return false;
+  if (!h) return true;
+  if (/(^|\.)internal$|(^|\.)localhost$|(^|\.)flycast$/.test(h)) return true;
+  if (net.isIP(h)) return !isPublicAddress(h);
+  return false;
+}
+
+/**
+ * A load that failed for a reason on our side is "couldn't tell", not broken_page.
+ * Returns a reason string for "couldn't tell", or null when the site itself failed.
+ */
+export function ourSideFailure(message, { egress = false } = {}) {
+  const m = String(message || '');
+  if (/x-sprite-egress-error|malformed_authority|egress proxy/i.test(m)) return 'the Sprite egress proxy refused the request';
+  if (egress && /cert|ssl|tls|issuer|self[- ]signed|UNABLE_TO_VERIFY|ERR_CERT|SEC_ERROR/i.test(m)) return "certificate problem on the judge's side (Sprite egress CA)";
+  return null;
+}
 
 export const LIMITS = {
   totalMs: 30000,       // hard limit for the whole visit
@@ -20,6 +92,7 @@ export const LIMITS = {
   linkConcurrency: 5,
   maxLinks: 15,
   firstContentWords: 20,
+  slowMs: 5000,         // first content later than this triggers one more load in a fresh context
   settleMs: 1500,       // a page under 20 words that stops changing for this long has shown all it will
   mediaW: 200, mediaH: 150,
 };
@@ -197,13 +270,117 @@ export async function checkLinks(list, { allowLocal = false, deadline = Infinity
   return { checked: list.length, dead, unsure: unsure.length, unsureList: unsure };
 }
 
+/** Read the first-content state; a settled small page counts from its first visible moment. */
+function readPt(page, settleMs) {
+  return page.evaluate(settle => {
+    const p = window.__pt; if (!p) return null;
+    if (p.first === null && p.firstAny !== null && document.readyState === 'complete' && Date.now() - p.changed >= settle &&
+        (p.nc > 0 || p.words >= 5) && !/\b(loading|please wait|one moment|just a moment)\b/i.test((document.body && document.body.innerText) || '')) {
+      p.first = p.firstAny; p.firstWhat = p.words + ' words, settled below the 20-word mark';
+    }
+    return { first: p.first, what: p.firstWhat };
+  }, settleMs).catch(() => null);
+}
+
+/** A browser context with every request checked; redirects walked by hand. */
+async function openContext(browser, L, allowLocal) {
+  const context = await browser.newContext({
+    viewport: VIEW, locale: 'en-US', userAgent: USER_AGENT, acceptDownloads: false,
+    permissions: [], serviceWorkers: 'block', javaScriptEnabled: true,
+  });
+  await context.addInitScript({ content: PAGE_SCRIPT.replace('__MIN_WORDS__', L.firstContentWords).replace('__MW__', L.mediaW).replace('__MH__', L.mediaH) });
+  const st = { context, page: null, blocked: 0, pendingRedirect: null, mainError: null };
+  const hostCache = new Map();
+  const hostOk = host => {
+    if (!hostCache.has(host)) hostCache.set(host, checkHost(host, { allowLocal }).then(r => r.ok));
+    return hostCache.get(host);
+  };
+  const urlOk = async u => {
+    const s = checkUrlSyntax(u, { allowLocal });
+    if (!s.ok || blockedHost(s.url.hostname, { allowLocal })) return false;
+    return hostOk(s.url.hostname);
+  };
+  await context.route('**/*', async (route, request) => {
+    const isMainNav = request.isNavigationRequest() && st.page && request.frame() === st.page.mainFrame();
+    try {
+      if (!(await urlOk(request.url()))) { st.blocked++; return route.abort('blockedbyclient'); }
+      let url = request.url();
+      for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+        const resp = await route.fetch({ url, maxRedirects: 0, timeout: 15000 });
+        const code = resp.status();
+        const loc = resp.headers()['location'];
+        if (code >= 300 && code < 400 && loc) {
+          const next = new URL(loc, url).href;
+          if (!(await urlOk(next))) { st.blocked++; if (isMainNav) st.pendingRedirect = { refused: next }; return route.abort('blockedbyclient'); }
+          if (isMainNav) { st.pendingRedirect = { next, status: code }; return route.abort('aborted'); }
+          url = next; continue;
+        }
+        return route.fulfill({ response: resp });
+      }
+      return route.abort('failed');
+    } catch (e) {
+      if (isMainNav) st.mainError = String(e.message || e).split('\n')[0].slice(0, 160);
+      try { await route.abort('failed'); } catch {}
+    }
+  });
+  await context.routeWebSocket(/.*/, async ws => {
+    if (await urlOk(ws.url().replace(/^ws/, 'http'))) ws.connectToServer(); else ws.close();
+  });
+  const page = await context.newPage();
+  st.page = page;
+  context.on('page', p => { if (p !== page) p.close().catch(() => {}); });
+  page.on('dialog', d => d.dismiss().catch(() => {}));
+  page.on('download', d => d.cancel().catch(() => {}));
+  page.on('pageerror', () => {});
+  return st;
+}
+
+/** Navigate, following redirects one checked hop at a time. Returns {resp, hops} or {fail}. */
+async function navigate(st, target, L, navStart, deadline) {
+  let hops = 0;
+  for (;;) {
+    st.pendingRedirect = null; st.mainError = null;
+    try {
+      const resp = await st.page.goto(target, { waitUntil: 'commit', timeout: Math.max(1000, Math.min(L.responseMs - (Date.now() - navStart), deadline - Date.now())) });
+      return { resp, hops };
+    } catch (e) {
+      const pr = st.pendingRedirect;
+      if (pr && pr.next) {
+        if (++hops > MAX_REDIRECTS) return { fail: { error: 'more than 5 redirects', why: 'too many redirects' } };
+        target = pr.next; continue;
+      }
+      if (pr && pr.refused) return { fail: { refused: pr.refused } };
+      return { fail: { message: String(e.message || e).split('\n')[0], inner: st.mainError } };
+    }
+  }
+}
+
+/** Poll until first useful content (and optionally shoot). Returns first-content epoch ms or null. */
+async function waitFirst(page, L, navStart, deadline, onTick) {
+  let first = null, what = null;
+  while (Date.now() - navStart < L.emptyMs && Date.now() < deadline) {
+    const pt = await readPt(page, L.settleMs);
+    if (pt && pt.first !== null && first === null) { first = pt.first; what = pt.what; if (onTick) await onTick('first', first, what); }
+    if (onTick && (await onTick('tick', first)) === 'stop') break;
+    if (!onTick && first !== null) break;
+    await sleep(L.pollMs);
+  }
+  if (first === null) {
+    const pt = await readPt(page, L.settleMs);
+    if (pt && pt.first !== null) { first = pt.first; what = pt.what; }
+  }
+  if (first !== null && first - navStart > L.emptyMs) first = null;
+  return { first, what };
+}
+
 /**
  * Visit one URL. opts: {out, allowLocal, onStep, limits}
+ * Test-only opts: {trust: options for prepareTrust}. Not reachable from the CLI.
  * Always resolves with a result object, never rejects.
  */
 export async function visit(input, opts = {}) {
   const L = { ...LIMITS, ...(opts.limits || {}) };
-  const allowLocal = !!opts.allowLocal;
+  const allowLocal = opts.allowLocal === true;
   const t0 = Date.now();
   const deadline = t0 + L.totalMs - 1200;
   const out = opts.out || null;
@@ -215,11 +392,12 @@ export async function visit(input, opts = {}) {
   };
   const result = {
     url: String(input), finalUrl: null, ok: false, status: null, title: null,
-    firstContentMs: null, firstContent: null, wordsFirstScreen: null, emptyAt10s: null,
+    firstContentMs: null, firstContentRuns: [], firstContent: null, wordsFirstScreen: null, emptyAt10s: null,
     door: { locked: false, evidence: [], waysIn: [] },
     links: { checked: 0, dead: [], unsure: 0 },
-    madeUp: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null,
+    madeUp: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null, notJudged: null,
   };
+  const notJudged = why => { result.notJudged = why; result.couldNotTell.push(`not judged: ${why}`); };
 
   let browser = null;
   let finished = false;
@@ -232,131 +410,70 @@ export async function visit(input, opts = {}) {
       return;
     }
     step('urlcheck', true);
+
+    // 2. Inside a Sprite, trust its egress CA (skipped on the Mac).
+    const trust = prepareTrust(opts.trust || {});
+    if (trust.active) step('trust', !trust.error, trust.error ? { why: trust.error } : {});
+    if (trust.error) { notJudged(trust.error); return; }
     if (out) await fs.mkdir(out, { recursive: true });
 
-    browser = await chromium.launch({ headless: true, args: ['--disable-dev-shm-usage', '--no-first-run', '--disable-features=MediaRouter,DialMediaRouteProvider'] });
-    const context = await browser.newContext({
-      viewport: VIEW, locale: 'en-US', userAgent: USER_AGENT, acceptDownloads: false,
-      permissions: [], serviceWorkers: 'block', javaScriptEnabled: true,
-    });
-    await context.addInitScript({ content: PAGE_SCRIPT.replace('__MIN_WORDS__', L.firstContentWords).replace('__MW__', L.mediaW).replace('__MH__', L.mediaH) });
+    browser = await chromium.launch({ headless: true, args: LAUNCH_ARGS });
+    const st = await openContext(browser, L, allowLocal);
+    const page = st.page;
     step('launch', true);
 
-    const hostCache = new Map();
-    const hostOk = host => {
-      if (!hostCache.has(host)) hostCache.set(host, checkHost(host, { allowLocal }).then(r => r.ok));
-      return hostCache.get(host);
-    };
-    const urlOk = async u => { const s = checkUrlSyntax(u, { allowLocal }); return s.ok && hostOk(s.url.hostname); };
-    let blockedCount = 0;
-    let pendingRedirect = null;
-    let mainPage = null;
-
-    // Every request goes through here. Redirects are walked by hand so each hop is checked.
-    await context.route('**/*', async (route, request) => {
-      try {
-        if (!(await urlOk(request.url()))) { blockedCount++; return route.abort('blockedbyclient'); }
-        const isMainNav = request.isNavigationRequest() && mainPage && request.frame() === mainPage.mainFrame();
-        let url = request.url();
-        for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-          const resp = await route.fetch({ url, maxRedirects: 0, timeout: 15000 });
-          const st = resp.status();
-          const loc = resp.headers()['location'];
-          if (st >= 300 && st < 400 && loc) {
-            const next = new URL(loc, url).href;
-            if (!(await urlOk(next))) { blockedCount++; if (isMainNav) pendingRedirect = { refused: next }; return route.abort('blockedbyclient'); }
-            if (isMainNav) { pendingRedirect = { next, status: st }; return route.abort('aborted'); }
-            url = next; continue;
-          }
-          return route.fulfill({ response: resp });
-        }
-        return route.abort('failed');
-      } catch (e) {
-        try { await route.abort('failed'); } catch {}
-      }
-    });
-    await context.routeWebSocket(/.*/, async ws => {
-      if (await urlOk(ws.url().replace(/^ws/, 'http'))) ws.connectToServer(); else ws.close();
-    });
-
-    const page = await context.newPage();
-    mainPage = page;
-    context.on('page', p => { if (p !== page) p.close().catch(() => {}); });
-    page.on('dialog', d => d.dismiss().catch(() => {}));
-    page.on('download', d => d.cancel().catch(() => {}));
-    page.on('pageerror', () => {});
-
-    // 2. Navigate, following redirects one checked hop at a time.
+    // 3. Navigate.
     const navStart = Date.now();
-    let target = c.url.href, resp = null, hops = 0;
-    for (;;) {
-      pendingRedirect = null;
-      try {
-        resp = await page.goto(target, { waitUntil: 'commit', timeout: Math.max(1000, Math.min(L.responseMs - (Date.now() - navStart), deadline - Date.now())) });
-      } catch (e) {
-        if (pendingRedirect && pendingRedirect.next) {
-          if (++hops > MAX_REDIRECTS) { result.errors.push('more than 5 redirects'); step('navigate', false, { why: 'too many redirects' }); return; }
-          target = pendingRedirect.next; continue;
-        }
-        if (pendingRedirect && pendingRedirect.refused) {
-          result.refused = `redirect to a refused address`;
-          result.couldNotTell.push(`not visited: redirected to ${short(pendingRedirect.refused)}, which the URL rules refuse`);
-          step('navigate', false, { why: 'redirect refused' }); return;
-        }
-        const msg = String(e.message || e);
-        if (/Timeout/i.test(msg)) result.errors.push(`no response in ${Math.round(L.responseMs / 1000)} s`);
-        else if (/ERR_NAME_NOT_RESOLVED/.test(msg)) result.errors.push('the address does not resolve');
-        else result.errors.push(`could not load: ${msg.split('\n')[0].slice(0, 120)}`);
-        step('navigate', false, { why: result.errors.at(-1) });
-        return;
+    const nav = await navigate(st, c.url.href, L, navStart, deadline);
+    if (nav.fail) {
+      const f = nav.fail;
+      if (f.refused) {
+        result.refused = 'redirect to a refused address';
+        result.couldNotTell.push(`not visited: redirected to ${short(f.refused)}, which the URL rules refuse`);
+        step('navigate', false, { why: 'redirect refused' }); return;
       }
-      break;
+      if (f.error) { result.errors.push(f.error); step('navigate', false, { why: f.why }); return; }
+      const ours = ourSideFailure(`${f.inner || ''} ${f.message}`, { egress: trust.active });
+      if (ours) { notJudged(ours); step('navigate', false, { why: ours }); return; }
+      const msg = f.message;
+      if (/Timeout/i.test(msg)) result.errors.push(`no response in ${Math.round(L.responseMs / 1000)} s`);
+      else if (/ERR_NAME_NOT_RESOLVED/.test(msg)) result.errors.push('the address does not resolve');
+      else result.errors.push(`could not load: ${(f.inner || msg).slice(0, 120)}`);
+      step('navigate', false, { why: result.errors.at(-1) });
+      return;
     }
+    const resp = nav.resp;
     result.status = resp ? resp.status() : null;
     result.finalUrl = page.url();
     result.timings.responseMs = Date.now() - navStart;
-    step('navigate', true, { status: result.status, redirects: hops });
+    step('navigate', true, { status: result.status, redirects: nav.hops });
+    const egressErr = resp && resp.headers()['x-sprite-egress-error'];
+    if (egressErr) { result.status = null; notJudged(`the Sprite egress proxy refused the request (${String(egressErr).slice(0, 40)})`); return; }
 
-    // 3. Poll for first useful content; take the desktop shot at first content + 500 ms or at 3 s.
-    const readPt = () => page.evaluate(settle => {
-      const p = window.__pt; if (!p) return null;
-      // A small page that has finished loading and stopped changing counts from its first visible moment.
-      if (p.first === null && p.firstAny !== null && document.readyState === 'complete' && Date.now() - p.changed >= settle &&
-          (p.nc > 0 || p.words >= 5) && !/\b(loading|please wait|one moment|just a moment)\b/i.test((document.body && document.body.innerText) || '')) {
-        p.first = p.firstAny; p.firstWhat = p.words + ' words, settled below the 20-word mark';
-      }
-      return { first: p.first, what: p.firstWhat };
-    }, L.settleMs).catch(() => null);
-    let first = null, shot1 = false;
+    // 4. First useful content; desktop shot at first content + 500 ms or at 3 s.
+    let shot1 = false;
     const shoot = async (name, ok) => {
       if (!out) return;
       const file = path.join(out, name);
       try { await page.screenshot({ path: file, type: 'jpeg', quality: 70, timeout: 5000 }); result.shots.push(file); step(`shot_${name.replace('.jpg', '')}`, ok); }
       catch (e) { result.errors.push(`screenshot ${name}: ${String(e.message).split('\n')[0].slice(0, 80)}`); }
     };
-    while (Date.now() - navStart < L.emptyMs && Date.now() < deadline) {
-      const pt = await readPt();
-      if (pt && pt.first !== null && first === null) {
-        first = pt.first;
-        result.firstContentMs = Math.max(0, first - navStart);
-        result.firstContent = pt.what;
-        step('first_content', true, { ms: result.firstContentMs });
-      }
+    let firstSeen = null;
+    const w1 = await waitFirst(page, L, navStart, deadline, async (kind, first) => {
+      if (kind === 'first') { firstSeen = first; step('first_content', true, { ms: Math.max(0, first - navStart) }); return; }
       const since = Date.now() - navStart;
       if (!shot1 && ((first !== null && Date.now() >= first + 500) || since >= L.shotFallbackMs)) { shot1 = true; await shoot('desktop.jpg', true); }
-      if (first !== null && shot1 && Date.now() >= first + 500) break;
-      await sleep(L.pollMs);
-    }
-    if (first === null) {
-      const pt = await readPt();
-      if (pt && pt.first !== null) { first = pt.first; result.firstContentMs = Math.max(0, first - navStart); result.firstContent = pt.what; }
-    }
-    result.emptyAt10s = first === null || first - navStart > L.emptyMs;
-    if (result.emptyAt10s) { result.firstContentMs = null; step('first_content', false, { why: `nothing useful by ${L.emptyMs / 1000} s` }); }
+      if (first !== null && shot1 && Date.now() >= first + 500) return 'stop';
+    });
+    const firstMs = w1.first === null ? null : Math.max(0, w1.first - navStart);
+    result.emptyAt10s = firstMs === null;
+    if (result.emptyAt10s) step('first_content', false, { why: `nothing useful by ${L.emptyMs / 1000} s` });
     if (!shot1) await shoot('desktop.jpg', !result.emptyAt10s);
-    result.timings.firstContentMs = result.firstContentMs;
+    result.firstContentMs = firstMs;
+    result.firstContent = w1.what;
+    result.firstContentRuns = [firstMs];
 
-    // 4. Read the first screen as it is now.
+    // 5. Read the first screen as it is now.
     let snap = null;
     try {
       snap = await page.evaluate(max => {
@@ -380,7 +497,26 @@ export async function visit(input, opts = {}) {
     }
     result.ok = result.status !== null && result.status < 400 && !result.emptyAt10s;
 
-    // 5. Links (node side, pinned DNS) in parallel with the phone shot.
+    // 6. Slow on the first load? Load once more in a fresh context in the same warm browser.
+    //    The faster of the two counts, so a cold start alone is not a finding.
+    if (result.ok && firstMs !== null && firstMs > L.slowMs) {
+      if (deadline - Date.now() < L.slowMs + 2000) result.couldNotTell.push('no second load for slow: out of time');
+      else {
+        const st2 = await openContext(browser, L, allowLocal);
+        const ns2 = Date.now();
+        const L2 = { ...L, emptyMs: Math.min(L.emptyMs, deadline - ns2 - 1500) };
+        const nav2 = await navigate(st2, result.finalUrl || c.url.href, L2, ns2, deadline);
+        let ms2 = null;
+        if (!nav2.fail) { const w2 = await waitFirst(st2.page, L2, ns2, deadline); ms2 = w2.first === null ? null : Math.max(0, w2.first - ns2); }
+        await st2.context.close().catch(() => {});
+        result.firstContentRuns = [firstMs, ms2];
+        if (ms2 !== null && ms2 < firstMs) result.firstContentMs = ms2;
+        step('second_load', ms2 !== null, { ms: ms2 });
+      }
+    }
+    result.timings.firstContentMs = result.firstContentMs;
+
+    // 7. Links (node side, pinned DNS) in parallel with the phone shot.
     const linkList = snap ? snap.links : [];
     const linksP = checkLinks(linkList, { allowLocal, deadline, timeoutMs: L.linkTimeoutMs, concurrency: L.linkConcurrency })
       .then(r => { result.links = { checked: r.checked, dead: r.dead, unsure: r.unsure }; result.linksUnsure = r.unsureList; step('links', true, { checked: r.checked, dead: r.dead.length, unsure: r.unsure }); });
@@ -391,7 +527,7 @@ export async function visit(input, opts = {}) {
         await page.setViewportSize(PHONE);
         await page.reload({ waitUntil: 'load', timeout: Math.max(1000, Math.min(8000, deadline - Date.now() - 2000)) }).catch(() => {});
         while (Date.now() - ps < 6000 && Date.now() < deadline - 1500) {
-          const pt = await readPt();
+          const pt = await readPt(page, L.settleMs);
           if (pt && pt.first !== null && Date.now() >= pt.first + 500) break;
           await sleep(L.pollMs);
         }
@@ -400,7 +536,7 @@ export async function visit(input, opts = {}) {
     })();
     await Promise.all([linksP, phoneP]);
     if (result.links.unsure) result.couldNotTell.push(`${result.links.unsure} of ${result.links.checked} links: couldn't tell`);
-    if (blockedCount) result.blockedRequests = blockedCount;
+    if (st.blocked) result.blockedRequests = st.blocked;
   })().catch(e => { result.errors.push(`judge error: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); });
 
   let timer;
@@ -425,7 +561,6 @@ if (isMain) {
   const url = args.find(a => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--out');
   const oi = args.indexOf('--out');
   const out = oi >= 0 ? args[oi + 1] : null;
-  const allowLocal = process.env.JUDGE_ALLOW_LOCAL === '1';
   const emit = r => { process.stdout.write(JSON.stringify(r) + '\n'); };
   if (!url) {
     emit({ url: null, ok: false, errors: ['usage: node judge/visit.mjs <url> --out <dir>'], couldNotTell: [] });
@@ -439,7 +574,8 @@ if (isMain) {
     emit({ url, ok: false, errors: ['hard limit 30 s reached'], couldNotTell: [] });
     process.exit(1);
   }, LIMITS.totalMs + 500);
-  const r = await visit(url, { out, allowLocal, onStep: s => process.stderr.write(JSON.stringify({ t: s.t, step: s.step, ok: s.ok }) + '\n') });
+  const r = await visit(url, { out, onStep: s => process.stderr.write(JSON.stringify({ t: s.t, step: s.step, ok: s.ok }) + '\n') });
   if (!printed) { printed = true; clearTimeout(hard); emit(r); }
-  process.exit(0);
+  const failed = r.errors.some(e => /^(judge error|hard limit)/.test(e));
+  process.exit(failed ? 1 : 0);
 }

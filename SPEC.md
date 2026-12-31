@@ -43,7 +43,7 @@ The shop never holds a token. It forks, runs and destroys judges through Sprites
 |---|---|---|
 | broken_page | no response in 20 s, HTTP 4xx/5xx, or an empty body after 10 s | broken_page |
 | locked_door | first screen's only way forward is a sign-in, wallet or password form | locked_door |
-| slow | first useful text or image later than 5.0 s | slow |
+| slow | first useful text or image later than 5.0 s on the first load and again on a second load in a fresh context (the faster counts; both are reported) | slow |
 | too_much_to_read | over 180 visible words on the first screen at 1280x800 | too_much_to_read |
 | missing_piece | one or more of the first 15 links on the page answers 404/410 or does not resolve | missing_piece |
 | no_live_page | repo with no working demo link in its README or homepage field | no_live_page |

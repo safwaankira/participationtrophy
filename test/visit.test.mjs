@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { visit } from '../judge/visit.mjs';
+import { visit, LAUNCH_ARGS, blockedHost, ourSideFailure } from '../judge/visit.mjs';
 import { findings } from '../src/verdict.mjs';
 import { startFixtures } from './fixtures/server.mjs';
 
@@ -56,6 +56,45 @@ describe('visit fixtures', { concurrency: 4 }, () => {
     assert.ok(r.firstContentMs > 5900 && r.firstContentMs < 7500, `firstContentMs ${r.firstContentMs}`);
     assert.ok(r.wordsFirstScreen >= 40, `words measured after content: ${r.wordsFirstScreen}`);
     assert.deepEqual(reasons(r), ['slow']);
+  });
+
+  test('slow on both loads: finding uses the faster, both numbers reported', async () => {
+    const r = await run('/slow.html', 'slow2');
+    assert.equal(r.firstContentRuns.length, 2);
+    assert.ok(r.firstContentRuns.every(x => x > 5000), JSON.stringify(r.firstContentRuns));
+    assert.equal(r.firstContentMs, Math.min(...r.firstContentRuns));
+    const f = findings(r, null)[0];
+    assert.equal(f.reason, 'slow');
+    assert.deepEqual(f.evidence.runs, r.firstContentRuns);
+    assert.match(f.say, /faster of two loads/);
+  });
+
+  test('slow only on the first request (cold start) is NOT a finding', async () => {
+    const r = await run('/slow-first', 'slow-first');
+    assert.equal(r.status, 200);
+    assert.equal(r.firstContentRuns.length, 2);
+    assert.ok(r.firstContentRuns[0] > 5000, `first ${r.firstContentRuns[0]}`);
+    assert.ok(r.firstContentRuns[1] < 5000, `second ${r.firstContentRuns[1]}`);
+    assert.equal(r.firstContentMs, r.firstContentRuns[1]);
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('fast page loads once only', async () => {
+    const r = await run('/about.html', 'about');
+    assert.equal(r.firstContentRuns.length, 1);
+  });
+
+  test('Sprite proxy refusal is couldn\'t tell, not broken_page', async () => {
+    const r = await run('/egress-refused', 'egress');
+    assert.match(r.notJudged, /egress proxy/);
+    assert.match(r.couldNotTell.join(' '), /egress proxy/);
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('page requests to the bridge, metadata, localhost and private IPs are blocked', async () => {
+    const r = await run('/internal.html', 'internal');
+    assert.equal(r.title, 'blocked,blocked,blocked,blocked');
+    assert.ok(r.blockedRequests >= 5, `blocked ${r.blockedRequests}`);
   });
 
   test('"Loading…" placeholder does not count as content: still slow', async () => {
@@ -140,5 +179,29 @@ describe('visit fixtures', { concurrency: 4 }, () => {
       assert.ok(r.refused, u);
       assert.match(r.refused, /IP address/, u);
     }
+  });
+});
+
+describe('Sprite hardening, pure parts', () => {
+  test('Chromium maps internal names to nothing', () => {
+    const rule = LAUNCH_ARGS.find(a => a.startsWith('--host-resolver-rules='));
+    assert.ok(rule);
+    for (const h of ['sprite.internal', '*.internal', 'localhost']) assert.ok(rule.includes(`MAP ${h} ~NOTFOUND`), h);
+  });
+
+  test('blockedHost', () => {
+    for (const h of ['sprite.internal', 'http--x.sprite.internal', '_api.internal', 'localhost', 'a.localhost', 'x.flycast', '169.254.169.254', '198.18.0.1', '10.0.0.1', '127.0.0.1', '[::1]', '192.168.1.1', '']) assert.equal(blockedHost(h), true, h);
+    for (const h of ['example.com', 'coldexit.fly.dev', 'internal.example.com', '8.8.8.8']) assert.equal(blockedHost(h), false, h);
+    assert.equal(blockedHost('127.0.0.1', { allowLocal: true }), false);
+    assert.equal(blockedHost('127.0.0.2', { allowLocal: true }), true);
+    assert.equal(blockedHost('localhost', { allowLocal: true }), true);
+  });
+
+  test('ourSideFailure', () => {
+    assert.match(ourSideFailure('400 x-sprite-egress-error: malformed_authority'), /egress proxy/);
+    assert.match(ourSideFailure('self-signed certificate in certificate chain', { egress: true }), /certificate/);
+    assert.match(ourSideFailure('net::ERR_CERT_AUTHORITY_INVALID', { egress: true }), /certificate/);
+    assert.equal(ourSideFailure('net::ERR_CERT_AUTHORITY_INVALID', { egress: false }), null, 'on the Mac a bad certificate is the site\'s');
+    assert.equal(ourSideFailure('net::ERR_CONNECTION_REFUSED', { egress: true }), null);
   });
 });

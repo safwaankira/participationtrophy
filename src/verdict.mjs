@@ -22,12 +22,13 @@ export function evaluate(page, repo) {
   const cnt = [];
   const mark = (check, result, value) => checked.push({ check, result, ...(value !== undefined ? { value } : {}) });
   const add = (reason, evidence, say) => { found[reason] = { reason, evidence, say }; };
-  const pageVisited = page && !page.refused;
+  const notVisited = page && (page.refused || page.notJudged);
+  const pageVisited = page && !notVisited;
 
   if (page) {
     for (const c of page.couldNotTell || []) cnt.push(c);
-    if (page.refused) {
-      for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece']) mark(k, "couldn't tell", 'not visited');
+    if (notVisited) {
+      for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece']) mark(k, "couldn't tell", page.refused ? 'not visited' : 'not judged');
     } else {
       // broken_page
       const errs = page.errors || [];
@@ -46,7 +47,7 @@ export function evaluate(page, repo) {
       mark('locked_door', !loaded ? 'not run' : found.locked_door ? 'flagged' : 'passed', page.door ? page.door.evidence : undefined);
 
       // slow
-      if (loaded && page.firstContentMs !== null && page.firstContentMs > THRESHOLDS.slowMs) add('slow', { firstContentMs: page.firstContentMs, seconds: secs(page.firstContentMs) }, `The first useful content took ${secs(page.firstContentMs)} seconds to appear.`);
+      if (loaded && page.firstContentMs !== null && page.firstContentMs > THRESHOLDS.slowMs) add('slow', { firstContentMs: page.firstContentMs, seconds: secs(page.firstContentMs), runs: page.firstContentRuns }, `The first useful content took ${secs(page.firstContentMs)} seconds to appear${(page.firstContentRuns || []).filter(x => x !== null).length === 2 ? ', on the faster of two loads' : ''}.`);
       mark('slow', !loaded ? 'not run' : page.firstContentMs === null ? "couldn't tell" : found.slow ? 'flagged' : 'passed', page.firstContentMs);
 
       // too_much_to_read
