@@ -1,0 +1,83 @@
+{
+ "id": "9e2c2b9c04bad2ea839b6f614d189020",
+ "at": 1798726712301,
+ "kind": "visitor",
+ "state": "done",
+ "url": "https://coldexit.fly.dev/",
+ "steps": [
+  {
+   "label": "Hired a fresh judge",
+   "ms": 1225
+  },
+  {
+   "label": "Judge looked at the page",
+   "ms": 8695
+  },
+  {
+   "label": "Developed the photos",
+   "ms": 43
+  },
+  {
+   "label": "Let the judge go",
+   "ms": 157
+  }
+ ],
+ "photos": [
+  "desktop",
+  "phone"
+ ],
+ "title": "Cold Exit",
+ "trophy": null,
+ "clerk": "Nothing to engrave. It loaded, it let me in, it told the truth. Bad for business.",
+ "fix": null,
+ "also": [],
+ "couldNotTell": [],
+ "checked": [
+  {
+   "check": "broken_page",
+   "result": "passed",
+   "value": 200
+  },
+  {
+   "check": "locked_door",
+   "result": "passed",
+   "value": []
+  },
+  {
+   "check": "slow",
+   "result": "passed",
+   "value": 864
+  },
+  {
+   "check": "too_much_to_read",
+   "result": "passed",
+   "value": 24
+  },
+  {
+   "check": "missing_piece",
+   "result": "passed",
+   "value": {
+    "checked": 1,
+    "dead": 0,
+    "unsure": 0
+   }
+  },
+  {
+   "check": "made_up_user",
+   "result": "passed"
+  }
+ ],
+ "shots": [
+  {
+   "src": "/sample/desktop.jpg",
+   "alt": "The project on a laptop, as the judge saw it",
+   "caption": "What the judge saw"
+  },
+  {
+   "src": "/sample/phone.jpg",
+   "alt": "The project on a phone, as the judge saw it",
+   "caption": "On a phone"
+  }
+ ],
+ "recorded": "2026-12-31"
+}
