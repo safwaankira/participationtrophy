@@ -97,7 +97,8 @@ export function isClaimLine(line) {
   if (CLAIM_RES.some(r => r.test(s))) return true;
   for (const m of s.matchAll(FRACTION)) {
     const a = +m[1], b = +m[2];
-    if (b >= 2 && a <= b && !(a === 24 && b === 7) && !(b <= 12 && a <= 31 && /\b(19|20)\d\d\b/.test(s))) return true;
+    const dateLike = ((b <= 12 && a <= 31) || (a <= 12 && b <= 31)) && /\b(19|20)\d\d\b/.test(s); // 25/12 or 12/25 next to a year
+    if (b >= 2 && a <= b && !(a === 24 && b === 7) && !dateLike) return true;
   }
   return false;
 }

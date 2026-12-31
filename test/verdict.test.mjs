@@ -1,0 +1,169 @@
+// Verdict: severity order, no findings means no trophy, couldn't tell never becomes a finding,
+// and checkLine throws out anything a model could have made up.
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { evaluate, findings, verdict, checkLine, template, cleanLine, pickFlop, ORDER, THRESHOLDS } from '../src/verdict.mjs';
+
+const flops = JSON.parse(fs.readFileSync(new URL('../data/flops.json', import.meta.url), 'utf8'));
+const cleanPage = (over = {}) => ({
+  url: 'https://thing.example.app/', finalUrl: 'https://thing.example.app/', ok: true, status: 200, title: 'Thing',
+  firstContentMs: 900, firstContentRuns: [900], wordsFirstScreen: 40, emptyAt10s: false,
+  door: { locked: false, evidence: [], waysIn: [] }, links: { checked: 4, dead: [], unsure: 0 },
+  madeUp: null, text: 'Thing does a thing.', errors: [], couldNotTell: [], refused: null, notJudged: null, ...over,
+});
+const repoOk = (over = {}) => ({
+  ok: true, fork: false, commits: { count: 3, hours: 5, days: 1, first: 'a', last: 'b', capped: false }, oneDayBuild: true,
+  demoCandidates: [], liveChecked: false, liveLink: null, homepage: null, claims: [{ line: '40% faster', lineNo: 3, supported: false }],
+  madeUp: 'All users are fictional.', couldNotTell: [], ...over,
+});
+const reasons = (p, r) => findings(p, r).map(f => f.reason);
+
+describe('severity order', () => {
+  test('every page and repo finding at once comes out in SPEC order', () => {
+    const page = cleanPage({ firstContentMs: 6200, firstContentRuns: [7000, 6200], wordsFirstScreen: 240, madeUp: 'The reviews are sample data.',
+      door: { locked: true, evidence: ['password field', 'Sign in'], waysIn: [] }, links: { checked: 5, dead: [{ href: 'https://thing.example.app/x', text: 'x', status: 404 }], unsure: 0 } });
+    const got = reasons(page, repoOk());
+    assert.deepEqual(got, ['locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'one_day_build', 'made_up_user', 'unproven_claim']);
+    assert.deepEqual(got, ORDER.filter(r => got.includes(r)), 'same order as ORDER');
+  });
+  test('a broken page hides the checks that need a loaded page', () => {
+    const page = cleanPage({ status: 503, ok: false, wordsFirstScreen: 400, door: { locked: true, evidence: ['Sign in'] }, links: { checked: 2, dead: [{ href: 'https://x.example/a', status: 404 }], unsure: 0 } });
+    const e = evaluate(page, null);
+    assert.deepEqual(e.findings.map(f => f.reason), ['broken_page']);
+    assert.match(e.findings[0].say, /503/);
+    for (const k of ['locked_door', 'slow', 'too_much_to_read', 'missing_piece']) assert.equal(e.checked.find(c => c.check === k).result, 'not run', k);
+  });
+  test('the trophy reason is the most severe finding', () => {
+    const v = verdict(cleanPage({ wordsFirstScreen: 300, firstContentMs: 8000, firstContentRuns: [8000, 8100] }), null, { flops });
+    assert.equal(v.trophy.reason, 'slow');
+  });
+  test('broken_page forms: HTTP error, no response, no DNS, empty at 10 s', () => {
+    assert.match(findings(cleanPage({ status: 404 }), null)[0].say, /HTTP 404/);
+    assert.match(findings(cleanPage({ status: null, errors: ['no response in 20 s'] }), null)[0].say, /No response in 20 seconds/);
+    assert.match(findings(cleanPage({ status: null, errors: ['the address does not resolve'] }), null)[0].say, /does not resolve/);
+    assert.match(findings(cleanPage({ emptyAt10s: true, firstContentMs: null }), null)[0].say, /empty after 10 seconds/);
+  });
+});
+
+describe('thresholds', () => {
+  test(`slow fires only above ${THRESHOLDS.slowMs} ms`, () => {
+    assert.deepEqual(reasons(cleanPage({ firstContentMs: 5000 }), null), []);
+    assert.deepEqual(reasons(cleanPage({ firstContentMs: 5001 }), null), ['slow']);
+  });
+  test(`too_much_to_read fires only above ${THRESHOLDS.wordsFirstScreen} words`, () => {
+    assert.deepEqual(reasons(cleanPage({ wordsFirstScreen: 180 }), null), []);
+    assert.deepEqual(reasons(cleanPage({ wordsFirstScreen: 181 }), null), ['too_much_to_read']);
+  });
+});
+
+describe('no findings, no trophy', () => {
+  test('a clean page gets no trophy and a clean line', () => {
+    const v = verdict(cleanPage(), null, { flops });
+    assert.equal(v.trophy, null);
+    assert.deepEqual(v.findings, []);
+    assert.ok([cleanLine(0), cleanLine(1)].includes(v.clerk));
+  });
+  test('nothing at all to judge gets no trophy', () => {
+    assert.equal(verdict(null, null, { flops }).trophy, null);
+  });
+});
+
+describe("couldn't tell never becomes a finding", () => {
+  test('a refused page, even with bad-looking fields', () => {
+    const page = cleanPage({ refused: 'IP address instead of a host name', status: 500, emptyAt10s: true, wordsFirstScreen: 999, madeUp: 'fake users' });
+    const e = evaluate(page, null);
+    assert.deepEqual(e.findings, []);
+    for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece']) assert.equal(e.checked.find(c => c.check === k).result, "couldn't tell", k);
+  });
+  test('a page not judged for a reason on our side (proxy, certificates)', () => {
+    const page = cleanPage({ notJudged: 'the Sprite egress proxy refused the request', status: null, errors: ['could not load'] });
+    assert.deepEqual(findings(page, null), []);
+    assert.equal(verdict(page, null, { flops }).trophy, null);
+  });
+  test('unsure links, unknown first content, unknown word count', () => {
+    const e = evaluate(cleanPage({ firstContentMs: null, wordsFirstScreen: null, links: { checked: 6, dead: [], unsure: 6 } }), null);
+    assert.deepEqual(e.findings, []);
+    assert.equal(e.checked.find(c => c.check === 'slow').result, "couldn't tell");
+    assert.equal(e.checked.find(c => c.check === 'too_much_to_read').result, "couldn't tell");
+  });
+  test('a repo we could not read', () => {
+    assert.deepEqual(findings(null, { ok: false, private: true, couldNotTell: ['repo is private or missing'] }), []);
+  });
+  test('demo links found but not checked is not no_live_page', () => {
+    const e = evaluate(null, repoOk({ oneDayBuild: false, claims: [], madeUp: null, demoCandidates: ['https://a.example'], liveChecked: false }));
+    assert.deepEqual(e.findings, []);
+    assert.equal(e.checked.find(c => c.check === 'no_live_page').result, "couldn't tell");
+  });
+});
+
+describe('verdict lines', () => {
+  const page = cleanPage({ status: 500, ok: false, title: 'Moonshot' });
+  test('a model line that passes checkLine is used', () => {
+    const v = verdict(page, null, { flops, lines: { award: 'BEST 500 IN TOWN', clerk: 'It answered 500. Moonshot deserves a page that opens.' } });
+    assert.equal(v.trophy.award, 'BEST 500 IN TOWN');
+    assert.equal(v.trophy.source, 'model');
+  });
+  test('a model line with an invented number falls back to the template', () => {
+    const v = verdict(page, null, { flops, lines: { award: 'BEST 404 IN TOWN', clerk: 'Nine out of 10 judges left.' } });
+    assert.equal(v.trophy.source, 'template');
+    assert.equal(v.trophy.award, template('broken_page', v.trophy.evidence).award);
+  });
+  test('the closest loss has the same reason', () => {
+    for (const r of ['slow', 'one_day_build', 'broken_page']) {
+      const f = pickFlop(r, 'a page that took ages to load', flops);
+      assert.ok(f, r);
+      assert.equal(f.reason, r);
+    }
+    assert.equal(pickFlop('no_such_reason', 'x', flops), null);
+  });
+});
+
+describe('checkLine', () => {
+  const ev = { evidence: { status: 500, url: 'https://moonshot.example.app/' }, say: 'The page answered HTTP 500.' };
+  const why = (line, opts) => checkLine(line, ev, opts).problems.join(' | ');
+  test('each rejection reason', () => {
+    assert.match(why(''), /^empty/);
+    assert.match(why('x'.repeat(141)), /longer than 140/);
+    assert.match(why('A'.repeat(35), { kind: 'award' }), /longer than 34/);
+    assert.match(why('It broke.\u0007'), /control characters/);
+    assert.match(why('It broke!'), /exclamation mark/);
+    assert.match(why('It answered 503.'), /number not in evidence: 503/);
+    assert.match(why('Ninety users and 12 judges left.'), /number not in evidence: 12/);
+    assert.match(why('Try https://other.example.com instead.'), /link not in evidence/);
+    assert.match(why('Ship it on vercel.app next time.'), /link not in evidence: vercel\.app/);
+    assert.match(why('Even Vercel would not host this.'), /name not in evidence: Vercel/);
+    assert.match(why('VITALIK WOULD NOT CLICK', { kind: 'award' }), /name not in evidence: VITALIK/);
+    assert.match(why('OpenAI built a better one.'), /name not in evidence: OpenAI/);
+    assert.match(why('A stupid page.'), /insult: stupid/);
+  });
+  test('words from the evidence and the title are allowed', () => {
+    assert.equal(checkLine('Moonshot answered 500.', ev, { title: 'Moonshot' }).ok, true);
+    assert.equal(checkLine('See https://moonshot.example.app/ answer 500.', ev).ok, true);
+    assert.equal(checkLine('ONE NIGHT ONLY!', ev, { kind: 'award' }).ok, true, 'awards may shout');
+  });
+  test('every written award and clerk line passes with its own evidence', () => {
+    const EV = {
+      broken_page: [{ status: 500 }, { emptyAtSeconds: 10 }, { error: 'no response' }],
+      locked_door: [{ evidence: ['password field', 'Sign in'] }],
+      slow: [{ firstContentMs: 6200, seconds: '6.2' }],
+      too_much_to_read: [{ words: 242, limit: 180 }],
+      missing_piece: [{ dead: [{ href: 'https://a.example/x', status: 404 }], count: 1, checked: 5, href: 'https://a.example/x', status: 404 }],
+      no_live_page: [{ homepage: null, tried: [] }],
+      one_day_build: [{ commits: 3, hours: 21.5 }, { commits: 1, hours: 0 }],
+      made_up_user: [{ quote: 'All users are fictional.' }],
+      unproven_claim: [{ claim: '40% faster', lineNo: 3 }],
+    };
+    let n = 0;
+    for (const [reason, list] of Object.entries(EV)) for (const e of list) for (const v of [0, 1]) {
+      const t = template(reason, e, v);
+      const a = checkLine(t.award, { evidence: e }, { kind: 'award' });
+      const c = checkLine(t.clerk, { evidence: e }, { kind: 'clerk' });
+      assert.ok(a.ok, `${reason}/${v} award "${t.award}": ${a.problems}`);
+      assert.ok(c.ok, `${reason}/${v} clerk "${t.clerk}": ${c.problems}`);
+      n++;
+    }
+    assert.ok(n >= 18);
+    for (const v of [0, 1]) assert.ok(checkLine(cleanLine(v), {}).ok, cleanLine(v));
+  });
+});
