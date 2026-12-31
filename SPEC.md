@@ -21,7 +21,7 @@ build (Fly.io Hack-mas 2026: a personal agent on a Sprite that uses at least one
 | shop (Sprite `participationtrophy`) | Serves the page and API, keeps the SQLite records, runs the queue, decides the verdict |
 | cold judge (template Sprite `coldjudge`, checkpointed) | Has Chromium and judge/visit.mjs, no secrets, egress policy blocks internal names |
 | visit (fork `visit-xxxxxx`) | One fresh fork per inspection. Runs the visit, returns JSON and screenshots, then is destroyed |
-| connectors | GitHub (read public repos, `/repos/*` only), DeepSeek through a custom API connector (engraving text, only once its access policy lets the shop in; written lines until then) |
+| connectors | GitHub (read public repos, `/repos/*` only), Pinecone (closest loss among losses with the same reason), DeepSeek through a custom API connector (engraving text, only once its access policy lets the shop in; written lines until then) |
 | nightly automation | 02:10 IST: visits the maker's own live entries, compares with last night, pins a note shown on the page |
 
 The shop never holds a token. It forks, runs and destroys judges through Sprites service grants (`sprite.fork`, `sprite.exec`, `sprite.destroy`) matched by label.
@@ -57,7 +57,7 @@ Links blocked by bot protection (403, 429, 999) count as "couldn't tell", never 
 
 ### Verdict
 1. Findings decide the reason (first by severity).
-2. A plain word-overlap score picks the closest loss among flops with that reason; /api/proof says which scorer was used.
+2. Pinecone picks the closest loss among flops with that reason; when it has no answer, a plain word-overlap score does, and /api/proof says which was used and counts both.
 3. The model may only write the award title (max 34 characters) and one clerk line (max 140). Code rejects any number, name or link that is not in the evidence, then falls back to a template.
 
 ## Hard rules
@@ -93,7 +93,7 @@ Accounts, WorkOS, Box, public rankings, clicking through apps, judging videos.
 | T03 | First screen on recorded data | done |
 | T04 | Shop server, queue, verdict, limits (local, judge runs as a child process) | done |
 | T05 | Sprites: template, grants, forks, deploy | done |
-| T06 | Connectors: GitHub, model | GitHub done; model waits for the DeepSeek access policy; Pinecone dropped |
+| T06 | Connectors: GitHub, Pinecone, model | GitHub done; Pinecone done (closest loss); model waits for the DeepSeek access policy |
 | T07 | Nightly run and note | done (run by hand; first scheduled run pending) |
 | T08 | verify command, 100-demo test | done (live verify after the URL is public) |
 | T09 | Voice | queued |

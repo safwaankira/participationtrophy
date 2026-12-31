@@ -14,7 +14,7 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 2. It forks a clean judge Sprite from a checkpoint. The fork is brand new and has no keys.
 3. The fork opens your page, times the first useful content, reads the first screen, tries the first 15 links and takes two photos. It never clicks, types or signs in.
 4. The shop copies the photos out and destroys the fork.
-5. Code picks the finding and the closest loss of mine. A language model may only write the engraving, and any number, name or link it invents is thrown out.
+5. Code picks the finding, and Pinecone (or plain word matching) picks the closest loss of mine. When a language model is switched on it may only write the engraving, and any number, name or link it invents is thrown out. Right now none is.
 
 ## How it uses Sprites
 
@@ -23,9 +23,12 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 | Fork, run in and destroy another Sprite with no token, through service grants matched by label | `src/driver.mjs` |
 | A checkpoint as the clean judge every visit starts from | `tools/deploy.sh` |
 | GitHub connector: reads public repos. The shop never holds the token, and private repos look exactly like missing ones | `src/connectors.mjs`, `test/shop.test.mjs` |
-| Custom API connector (DeepSeek): writes the engraving when the shop is allowed to use it, with a $3 cap in code. Without it, on any error or after a 5 s timeout, the shop uses written lines | `src/connectors.mjs`, `src/shop.mjs` |
+| Pinecone connector: picks the closest of my losses among those with the same reason. Median 82 ms from inside the Sprite. It agreed with plain word matching on 10 of 16 test cases; of the 6 where it differed, we read its pick as better or equal in 2 and claim nothing about the other 4. When it has no answer, word matching decides, and `/api/proof` counts both | `src/pinecone.mjs`, `src/shop.mjs` |
+| Custom API connector (DeepSeek), optional: would write the engraving, with a $3 cap in code. **It is off right now**: the shop is not on that connector's access list, so every engraving is a written line, and the page says so | `src/connectors.mjs`, `src/shop.mjs` |
 | Automation: the night round, then back to sleep | `src/nightly.mjs` |
 | Egress policy on the judge, inherited by every fork | `tools/deploy.sh` |
+
+One idea was tried and dropped: matching a whole project to my losses by overall resemblance made sense in only 5 of 20 tries, so the shop doesn't do it.
 
 Forking from inside a Sprite works through the local bridge (`http://sprite.internal/v1/sprites/<name>/control/fork`). I found no documentation for that route, so it may change.
 

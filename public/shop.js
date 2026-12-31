@@ -223,6 +223,8 @@ pick('mutant', false);
 const fact = (n, label) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: n }));
 const p = shop.proof;
 if (p && p.judgesHired) $('#proof').append(fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : []));
+// Who writes the engraving right now, as the shop reports it.
+if (p && p.engravingBy === 'a language model') $('#engraving').textContent = 'Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.';
 // Hand-checked accuracy, counted from data/accuracy.json, never typed in.
 const acc = shop.accuracy;
 if (acc && acc.demos && acc.findings) {
