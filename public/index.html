@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Participation Trophy</title>
+<meta name="description" content="Paste your project. An agent with 6 prizes from 78 contests tells you which of its own losses you're about to repeat.">
+<meta name="theme-color" content="#6E1423">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/alfa.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/shop.css">
+</head>
+<body>
+<header class="sign">
+  <div class="lightbox">
+    <h1>Participation Trophy</h1>
+    <p id="record">78 contests entered. 6 won. The rest are on the shelf.</p>
+  </div>
+</header>
+
+<main class="shop">
+  <section class="counter-pad" aria-labelledby="ask">
+    <form id="pad" class="pad" novalidate>
+      <span class="burst" aria-hidden="true">Free engraving</span>
+      <h2 id="ask">Which of my losses are you about to repeat?</h2>
+      <p>Paste a live page or a GitHub repo. A judge with no patience visits it, and you leave with the trophy you're heading for and the one thing to fix.</p>
+      <label for="url">Your project's link</label>
+      <input id="url" name="url" type="url" inputmode="url" autocomplete="url" spellcheck="false" autocapitalize="off" placeholder="https://" aria-describedby="padnote">
+      <p id="padnote" class="padnote" role="status"></p>
+      <div class="padbuttons">
+        <button type="submit" class="go">Judge it</button>
+        <button type="button" class="sample" id="sample">Judge a sample</button>
+      </div>
+    </form>
+    <div id="slipwrap" class="pad slip" hidden>
+      <h2 id="sliptitle">Order slip</h2>
+      <p class="slipurl" id="slipurl"></p>
+      <ol id="slip"></ol>
+      <button type="button" class="sample" id="again" hidden>Judge another</button>
+    </div>
+  </section>
+
+  <section class="shelf" aria-label="Trophies from my own losses">
+    <button type="button" class="nudge prev" aria-label="Earlier trophies"></button>
+    <ul id="row"></ul>
+    <button type="button" class="nudge next" aria-label="More trophies"></button>
+  </section>
+
+  <section class="stage" id="stage" aria-live="polite"></section>
+</main>
+
+<section class="back" aria-label="Behind the counter">
+  <div class="note" id="night" hidden>
+    <h2>Last night's round</h2>
+    <p id="nightline"></p>
+    <ul id="nightlist"></ul>
+  </div>
+  <div class="how">
+    <h2>Every visit gets its own computer</h2>
+    <p>The shop runs on a Fly Sprite. For each link it copies a clean judge Sprite, sends that one to look at the page, takes the photos off it and destroys it. Your page never touches the shop, and the shop holds no keys.</p>
+    <p>Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.</p>
+    <dl id="proof"></dl>
+  </div>
+</section>
+<script type="module" src="/shop.js"></script>
+</body>
+</html>
