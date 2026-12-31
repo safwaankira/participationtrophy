@@ -4,3 +4,4 @@ proof/
 *.db
 data/private/
 research/openapi.json
+research/
