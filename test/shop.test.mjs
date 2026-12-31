@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createShop, FIX, visitorAddress, describeHeaders } from '../src/shop.mjs';
-import { publicGitHub, askClerk, MODEL_TIMEOUT_MS } from '../src/connectors.mjs';
+import { publicGitHub, askClerk, MODEL_TIMEOUT_MS, MODEL, deepseekCost } from '../src/connectors.mjs';
 import { nightRun } from '../src/nightly.mjs';
 import { ORDER } from '../src/verdict.mjs';
 
@@ -192,6 +192,36 @@ test('the model call gives up within 5 s and reports the status it got', async (
   assert.equal(await askClerk(ans, { connection: '' }), null);
 });
 
+test('the engraving asks DeepSeek for short JSON without thinking, and prices it from usage at peak rates', async () => {
+  let sent, url;
+  const fetchImpl = async (u, o) => { url = u; sent = JSON.parse(o.body); return new Response(JSON.stringify({
+    choices: [{ message: { content: '{"award":"MOST WORDS BEFORE HELLO","clerk":"I stopped reading."}' } }],
+    usage: { prompt_cache_hit_tokens: 1000, prompt_cache_miss_tokens: 2000, completion_tokens: 100 } }), { status: 200 }); };
+  const r = await askClerk({ reason: 'too_much_to_read', say: 's', evidence: [], title: 't' }, { connection: 'ds', fetchImpl });
+  assert.match(url, /\/v1\/gateway\/custom_api\/ds\/chat\/completions$/);
+  assert.equal(sent.model, MODEL); assert.equal(MODEL, 'deepseek-flash');
+  assert.deepEqual(sent.thinking, { type: 'disabled' });
+  assert.deepEqual(sent.response_format, { type: 'json_object' });
+  assert.ok(sent.max_tokens <= 120);
+  assert.equal(r.award, 'MOST WORDS BEFORE HELLO');
+  // 1000 x 0.006 + 2000 x 0.30 + 100 x 1.20, per million tokens
+  assert.ok(Math.abs(r.usd - (1000 * 0.006 + 2000 * 0.30 + 100 * 1.20) / 1e6) < 1e-12);
+  assert.ok(deepseekCost({ prompt_tokens: 500, completion_tokens: 50 }) > 0, 'without the cache split every prompt token counts as a miss');
+});
+
+test('a model timeout is treated like no credit, but only for 10 minutes', async () => {
+  let t = 1_800_000_000_000, asked = 0;
+  const ask = async () => { asked++; throw Object.assign(new Error('timed out'), { name: 'TimeoutError' }); };
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, ask, now: () => t });
+  await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  t += 9 * 60000;
+  const b = await finish(shop, (await shop.inspect('https://a.example/', 'b')).body.id);
+  assert.equal(asked, 1); assert.ok(!b.steps.some(s => /Engrav/.test(s.label)));
+  t += 2 * 60000;
+  await finish(shop, (await shop.inspect('https://a.example/', 'c')).body.id);
+  assert.equal(asked, 2);
+});
+
 test('header description has names and shapes, never values', () => {
   const h = { host: 'secret-host.example', 'x-forwarded-for': '198.51.100.7, 10.0.0.9', 'fly-client-ip': '10.0.0.9', 'x-real-ip': '203.0.113.5', authorization: 'Bearer abc', 'x-sprite-name': 'participationtrophy' };
   const d = describeHeaders(h, '10.0.0.9');
@@ -203,4 +233,15 @@ test('header description has names and shapes, never values', () => {
   });
   const text = JSON.stringify(d);
   for (const v of ['198.51.100.7', '10.0.0.9', '203.0.113.5', 'abc', 'secret-host', 'participationtrophy']) assert.ok(!text.includes(v), v);
+});
+
+test('a slow finding on a sleeping host gets the wake-it fix, an ordinary slow page the usual one', async () => {
+  const a = setup({ page: { asleep: 'Service waking up', firstContentMs: null } });
+  const ja = await finish(a.shop, (await a.shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(ja.trophy.reason, 'slow');
+  assert.equal(ja.fix, 'Wake it before judging, or pay for a host that stays up.');
+  const b = setup({ page: { firstContentMs: 9000 } });
+  const jb = await finish(b.shop, (await b.shop.inspect('https://a.example/', 'b')).body.id);
+  assert.equal(jb.trophy.reason, 'slow');
+  assert.equal(jb.fix, FIX.slow);
 });

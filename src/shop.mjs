@@ -8,7 +8,7 @@ import { checkRepo, parseRepoUrl } from './repo.mjs';
 import { verdict } from './verdict.mjs';
 import { publicGitHub } from './connectors.mjs';
 
-export const LIMITS = { perHour: 6, perDay: 250, atOnce: 2, waiting: 6, keepMs: 24 * 36e5, spendUsd: 3, modelOffMs: 30 * 60000 };
+export const LIMITS = { perHour: 6, perDay: 250, atOnce: 2, waiting: 6, keepMs: 24 * 36e5, spendUsd: 3, modelOffMs: 30 * 60000, modelSlowMs: 10 * 60000 };
 
 export const FIX = {
   broken_page: 'Open the live link yourself after every deploy.',
@@ -28,6 +28,10 @@ export const FIX = {
 /** The visitor's address. Only `trusted` (one header name, set by whoever runs the proxy) is
  *  believed, and only its last entry, which the proxy itself wrote. Anything else a visitor can
  *  type, so without a trusted header the socket's address is used. */
+// A host that sleeps is a different fix from a page that is heavy: the evidence tells them apart.
+export const FIX_ASLEEP = 'Wake it before judging, or pay for a host that stays up.';
+export const fixFor = t => !t ? null : t.reason === 'slow' && t.evidence?.asleep ? FIX_ASLEEP : FIX[t.reason];
+
 export function visitorAddress(headers, socketAddress, trusted) {
   const name = String(trusted || '').trim().toLowerCase();
   const v = name ? headers[name] : undefined;
@@ -64,7 +68,7 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   const salt = randomBytes(32); // forgotten on restart, so stored hashes can't be turned back into addresses
   const queue = []; let busy = 0;
-  let modelOffUntil = 0; // set when the model connector says it has no credit (402/403)
+  let modelOffUntil = 0; // set when the model has no credit (402/403, 30 min) or timed out (10 min)
 
   const save = j => run('INSERT INTO jobs VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET state=excluded.state, body=excluded.body', j.id, j.at, j.kind, j.state, JSON.stringify(j));
   const load = id => { const r = one('SELECT body FROM jobs WHERE id=?', id); return r ? JSON.parse(r.body) : null; };
@@ -135,10 +139,11 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
           if (lines) { run('INSERT INTO spend VALUES(?,?)', now(), lines.usd); v = await verdict(page, repo, { ...opts, lines }); }
         } catch (e) { // the written lines are good enough; a model with no credit is left alone for a while
           if (e?.status === 402 || e?.status === 403) modelOffUntil = now() + L.modelOffMs;
+          else if (e?.name === 'TimeoutError') modelOffUntil = now() + L.modelSlowMs;
         }
         done('Engraved the plate');
       }
-      Object.assign(j, { state: 'done', title, trophy: v.trophy, clerk: v.clerk, fix: v.trophy ? FIX[v.trophy.reason] : null,
+      Object.assign(j, { state: 'done', title, trophy: v.trophy, clerk: v.clerk, fix: fixFor(v.trophy),
         also: v.findings.slice(1).map(f => f.say), couldNotTell: v.couldNotTell, checked: v.checked,
         shots: (j.photos || []).map(w => ({ src: `/api/inspect/${j.id}/shot/${w}`, alt: `The project on a ${w === 'phone' ? 'phone' : 'laptop'}, as the judge saw it`, caption: w === 'phone' ? 'On a phone' : v.trophy ? null : 'What the judge saw' })) });
       save(j);

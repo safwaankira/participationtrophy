@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Puts the cold judge template and the shop on their Sprites. Safe to run again.
 #   tools/deploy.sh            deploy both
-#   MODEL=<id> tools/deploy.sh choose the engraving model
+#   DEEPSEEK_CONNECTION=8YeuF_lR33Uimp9gkw87xw tools/deploy.sh  engrave with DeepSeek (only once its
+#     access policy lets participationtrophy in; otherwise the shop uses its written lines)
 #   LOG_HEADER_NAMES=1 tools/deploy.sh  log request header names on / (never values); off by default
 # Ships the committed HEAD (git archive into a temp folder), never the working tree, so another
 # worker's unfinished edits cannot reach the Sprites. Uncommitted changes in shipped files get a warning.
@@ -13,8 +14,7 @@ ORG=safwaan-uddin
 JUDGE=coldjudge
 SHOP=participationtrophy
 GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.md)
-OPENROUTER_CONNECTION=-98mA56-j4STONrLPeUytg
-MODEL=${MODEL:-anthropic/claude-haiku-5.5}
+DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION:-}  # empty: no model, written lines only
 DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
 # The one header the Sprite URL proxy sets for the visitor's address. fly-client-ip was seen on a
 # real signed-in request on 31 Dec (one entry, not the socket address). The shop believes only its
@@ -87,11 +87,11 @@ on "$SHOP" sh -c "set -e; sudo -n chown -R sprite:sprite /home/sprite/shop.new; 
 
 # ---------- c. the service ----------
 NODE=$(on "$SHOP" sh -lc 'command -v node')
-say "registering the http service (judge checkpoint $CKPT, model $MODEL)"
+say "registering the http service (judge checkpoint $CKPT, deepseek ${DEEPSEEK_CONNECTION:-off})"
 fly sprites services register -o "$ORG" -s "$SHOP" http --port 8080 --protocol http --restart always \
   --cwd /home/sprite/shop --description "Participation Trophy shop" \
   -e JUDGE_DRIVER=sprites -e "JUDGE_CHECKPOINT=$CKPT" -e "DATA_DIR=$DATA_DIR" \
-  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "OPENROUTER_CONNECTION=$OPENROUTER_CONNECTION" -e "MODEL=$MODEL" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
+  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "DEEPSEEK_CONNECTION=$DEEPSEEK_CONNECTION" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
   -- "$NODE" src/server.mjs >/dev/null
 fly sprites services restart -o "$ORG" -s "$SHOP" http >/dev/null
 exposure=$(fly sprites services status -o "$ORG" -s "$SHOP" http --json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).data.exposure')
