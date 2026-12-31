@@ -14,7 +14,7 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 2. It forks a clean judge Sprite from a checkpoint. The fork is brand new and has no keys.
 3. The fork opens your page, times the first useful content, reads the first screen, tries the first 15 links and takes two photos. It never clicks, types or signs in.
 4. The shop copies the photos out and destroys the fork.
-5. Code picks the finding, and Pinecone (or plain word matching) picks the closest loss of mine. When a language model is switched on it may only write the engraving, and any number, name or link it invents is thrown out. Right now none is.
+5. Code picks the finding, and Pinecone (or plain word matching) picks the closest loss of mine. A language model (DeepSeek) may only write the engraving: the award and the clerk's one line. It never decides the finding or the loss, and any number, name or link that is not in the finding, any insult and any line too long is thrown out and replaced by a written line.
 
 ## How it uses Sprites
 
@@ -24,7 +24,7 @@ At 02:10 India time it goes round my own live projects and pins a note to the co
 | A checkpoint as the clean judge every visit starts from | `tools/deploy.sh` |
 | GitHub connector: reads public repos. The shop never holds the token, and private repos look exactly like missing ones | `src/connectors.mjs`, `test/shop.test.mjs` |
 | Pinecone connector: picks the closest of my losses among those with the same reason. Median 82 ms from inside the Sprite. It agreed with plain word matching on 10 of 16 test cases; of the 6 where it differed, we read its pick as better or equal in 2 and claim nothing about the other 4. When it has no answer, word matching decides, and `/api/proof` counts both | `src/pinecone.mjs`, `src/shop.mjs` |
-| Custom API connector (DeepSeek), optional: would write the engraving, with a $3 cap in code. **It is off right now**: the shop is on the connector's access list, but DeepSeek refuses the key stored in it, so every engraving is a written line, and the page says so | `src/connectors.mjs`, `src/shop.mjs` |
+| Custom API connector (DeepSeek): writes the engraving, at most 34 characters for the award and 140 for the clerk's line, with a $3 cap in code. It is told to use only facts in the finding and to joke about the page, never the person; `checkLine` in `src/verdict.mjs` throws out anything with a number, name or link not in the finding, an insult or an exclamation mark. If DeepSeek refuses, runs out of credit or takes over 5 seconds, the shop uses written lines and the page says so | `src/connectors.mjs`, `src/shop.mjs` |
 | Automation: the night round, then back to sleep | `src/nightly.mjs` |
 | Egress policy on the judge, inherited by every fork | `tools/deploy.sh` |
 
@@ -34,7 +34,7 @@ Forking from inside a Sprite works through the local bridge (`http://sprite.inte
 
 ## Is the judge right?
 
-I ran the judge on 100 strangers' public demos and checked its findings by eye. Of 163 findings, I checked 143 (all of them, except a random 25 of the "no preview image" ones that did not decide the trophy): 121 were right, 16 arguable and 6 wrong. The 6 wrong ones: 4 "claims with no proof", 1 "too much to read" and 1 "made-up users". The first round was worse: of 182 findings checked, 110 were right, 23 arguable and 49 wrong, mostly claims, made-up users, dead links and broken pages. Those mistakes led to the rule fixes in the judge. A later fix (a short phrase in quotes only names a thing) cost one right "made-up users" finding whose only evidence was a button called "Reset to Demo Data". The same 100 sites were used to fix the rules and to measure again, so this is not a blind test. I only checked what it flagged, not what it missed. Totals are in `data/accuracy.json`; to rerun, put your own list of demo links in `research/demos.json` and run `node tools/accuracy.mjs run`, then `node tools/accuracy.mjs report`.
+I ran the judge on 100 strangers' public demos and checked its findings by eye. Of 163 findings, I checked 143 (all of them, except a random 25 of the "no preview image" ones that did not decide the trophy): 121 were right, 16 arguable and 6 wrong. The 6 wrong ones: 4 "claims with no proof", 1 "too much to read" and 1 "made-up users". The first round was worse: of 182 findings checked, 110 were right, 23 arguable and 49 wrong, mostly "claims with no proof", "made-up users", "dead links" and "page broken". Those mistakes led to the rule fixes in the judge. A later fix (a short phrase in quotes only names a thing) cost one right "made-up users" finding whose only evidence was a button called "Reset to Demo Data". The same 100 sites were used to fix the rules and to measure again, so this is not a blind test. I only checked what it flagged, not what it missed. Totals are in `data/accuracy.json`; to rerun, put your own list of demo links in `research/demos.json` and run `node tools/accuracy.mjs run`, then `node tools/accuracy.mjs report`.
 
 `https://participationtrophy-b6vdx.sprites.app/api/proof` counts every judge hired and every judge destroyed.
 

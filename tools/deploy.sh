@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Puts the cold judge template and the shop on their Sprites. Safe to run again.
 #   tools/deploy.sh            deploy both
-#   DEEPSEEK_CONNECTION=8YeuF_lR33Uimp9gkw87xw tools/deploy.sh  engrave with DeepSeek (only once its
-#     access policy lets participationtrophy in; otherwise the shop uses its written lines)
+#   DEEPSEEK_CONNECTION= tools/deploy.sh  no model: written lines only (DeepSeek engraves by default;
+#     if it refuses or is slow, the shop falls back to its written lines by itself)
 #   LOG_HEADER_NAMES=1 tools/deploy.sh  log request header names on / (never values); off by default
 # Ships the committed HEAD (git archive into a temp folder), never the working tree, so another
 # worker's unfinished edits cannot reach the Sprites. Uncommitted changes in shipped files get a warning.
@@ -16,7 +16,7 @@ JUDGE=coldjudge
 SHOP=participationtrophy
 GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.md)
 PINECONE_CONNECTION=NX6AdLmeQv5jKBxHhB69EQ   # id, not a secret; index loaded by tools/pinecone-load.mjs
-DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION:-}  # empty: no model, written lines only
+DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION-8YeuF_lR33Uimp9gkw87xw}  # set to empty for written lines only
 DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
 # The one header the Sprite URL proxy sets for the visitor's address. fly-client-ip was seen on a
 # real signed-in request on 31 Dec (one entry, not the socket address). The shop believes only its

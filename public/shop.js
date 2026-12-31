@@ -39,7 +39,29 @@ function fillShelf() {
 
 const hero = (topper, alt, plate, land) => el('div', { className: 'hero' },
   el('img', { className: 'big' + (land ? ' land' : ''), src: `/t/${topper}.webp`, alt, width: 212, height: 330 }),
-  el('span', { className: 'engraved', ariaHidden: 'true', textContent: plate.length > 14 ? plate.slice(0, 13).trim() + '…' : plate }));
+  el('span', { className: 'engraved', ariaHidden: 'true' }, el('span', { textContent: plate })));
+
+// The plate text shrinks until it fits inside the gold plate (down to 8px), then is squeezed
+// sideways like a crowded engraving (down to 70%); an ellipsis only after that.
+function fitPlates() {
+  for (const box of document.querySelectorAll('.engraved')) {
+    const t = box.firstElementChild;
+    if (!t) continue;
+    t.classList.remove('squeezed'); t.style.transform = ''; t.style.width = '';
+    let size = 10.5;
+    t.style.fontSize = size + 'px';
+    while (t.scrollWidth > t.clientWidth && size > 8) { size -= 0.5; t.style.fontSize = size + 'px'; }
+    const room = t.clientWidth, need = t.scrollWidth, k = room / need;
+    if (need > room && k >= 0.7) { t.classList.add('squeezed'); t.style.width = need + 'px'; t.style.transform = `scaleX(${k.toFixed(3)})`; }
+  }
+}
+new MutationObserver(() => requestAnimationFrame(fitPlates)).observe(document.body, { childList: true, subtree: true });
+addEventListener('resize', () => requestAnimationFrame(fitPlates));
+document.fonts?.ready.then(fitPlates);
+
+// Short hyphenated words ("sign-in") never break across lines.
+const keepWords = text => String(text || '').split(/(\b[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)+\b)/u)
+  .map((part, i) => i % 2 ? el('span', { className: 'nowrap', textContent: part }) : part);
 
 function press(id) {
   for (const b of document.querySelectorAll('.trophy')) b.setAttribute('aria-pressed', String(b.dataset.id === id));
@@ -55,8 +77,8 @@ function pick(id, byHand) {
     hero(f.topper, `Trophy: ${title(f.award)}`, niceDate(f.date).replace(/(\w{3})\w*$/, '$1'), byHand),
     el('div', { className: 'story' },
       el('p', { className: 'plate', textContent: title(f.award) }),
-      el('p', { className: 'said', textContent: f.what }),
-      el('p', { className: 'why', textContent: f.why }),
+      el('p', { className: 'said' }, ...keepWords(f.what)),
+      el('p', { className: 'why' }, ...keepWords(f.why)),
       el('p', { className: 'fix', textContent: f.rule }),
       el('p', { className: 'where' }, `${f.contest}, ${niceDate(f.date)}. `,
         f.link ? el('a', { href: f.link, target: '_blank', rel: 'noopener', textContent: 'See the result' }) : null)));
