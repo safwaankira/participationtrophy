@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { createShop, FIX } from '../src/shop.mjs';
+import { publicGitHub } from '../src/connectors.mjs';
+import { nightRun } from '../src/nightly.mjs';
+import { ORDER } from '../src/verdict.mjs';
+
+const flops = JSON.parse(fs.readFileSync(new URL('../data/flops.json', import.meta.url)));
+const PAGE = { url: 'https://a.example/', finalUrl: 'https://a.example/', status: 200, title: 'Thing', firstContentMs: 400, wordsFirstScreen: 50, emptyAt10s: false, door: { locked: false, evidence: [], waysIn: [] }, links: { checked: 3, dead: [], unsure: 0 }, madeUp: null, text: '', shots: ['x'], errors: [], couldNotTell: [], refused: null };
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+
+function setup({ page = {}, driver = {}, ...opts } = {}) {
+  const calls = [];
+  const d = { kind: 'fake', hire: async n => { calls.push(['hire', n]); }, visit: async n => { calls.push(['visit', n]); return { ...PAGE, ...page }; }, photo: async () => JPG, fire: async n => { calls.push(['fire', n]); }, ...driver };
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pt-'));
+  const shop = createShop({ driver: d, github: async () => ({ status: 404, body: null }), dataDir, flops, check: async u => ({ ok: true, url: new URL(u) }), ...opts });
+  return { shop, calls, dataDir };
+}
+async function finish(shop, id) { for (let i = 0; i < 400; i++) { const j = shop.load(id); if (j.state === 'done' || j.state === 'failed') return j; await new Promise(r => setTimeout(r, 5)); } throw new Error('never finished'); }
+
+test('a wordy page gets the matching trophy, the fix and two photos', async () => {
+  const { shop } = setup({ page: { wordsFirstScreen: 300 } });
+  const r = await shop.inspect('https://a.example/', '1.1.1.1');
+  assert.equal(r.status, 202);
+  const j = await finish(shop, r.body.id);
+  assert.equal(j.trophy.reason, 'too_much_to_read');
+  assert.equal(j.trophy.flop.topper !== undefined, true);
+  assert.equal(j.fix, FIX.too_much_to_read);
+  assert.equal(j.shots.length, 2);
+  assert.ok(j.steps.every(s => Number.isFinite(s.ms)));
+});
+
+test('a clean page gets no trophy', async () => {
+  const { shop } = setup();
+  const j = await finish(shop, (await shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal(j.trophy, null); assert.equal(j.fix, null); assert.ok(j.clerk);
+});
+
+test('the judge is let go even when the visit blows up', async () => {
+  const { shop, calls } = setup({ driver: { visit: async () => { throw new Error('boom'); } } });
+  const j = await finish(shop, (await shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal(j.state, 'failed');
+  assert.equal(calls.filter(c => c[0] === 'fire').length, 1);
+  const p = shop.proof(); assert.equal(p.judgesHired, 1); assert.equal(p.judgesLetGo, 1);
+});
+
+test('judges never share the name prefix that opens the connectors', async () => {
+  const { shop, calls } = setup();
+  await finish(shop, (await shop.inspect('https://a.example/', 'x')).body.id);
+  assert.match(calls[0][1], /^visit-[0-9a-f]{10}$/);
+});
+
+test('hourly limit per visitor, and other visitors are not affected', async () => {
+  const { shop } = setup({ limits: { perHour: 2 } });
+  for (let i = 0; i < 2; i++) await finish(shop, (await shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal((await shop.inspect('https://a.example/', 'x')).status, 429);
+  assert.equal((await shop.inspect('https://a.example/', 'y')).status, 202);
+});
+
+test('daily limit', async () => {
+  const { shop } = setup({ limits: { perDay: 1 } });
+  await finish(shop, (await shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal((await shop.inspect('https://a.example/', 'y')).status, 429);
+});
+
+test('never more than two judges out at once, and a full queue says so', async () => {
+  let out = 0, most = 0; const gates = [];
+  const { shop } = setup({ limits: { waiting: 1, perHour: 99 }, driver: { visit: async () => { out++; most = Math.max(most, out); await new Promise(r => gates.push(r)); out--; return PAGE; } } });
+  const ids = [];
+  for (let i = 0; i < 3; i++) ids.push((await shop.inspect('https://a.example/', String(i))).body.id);
+  assert.equal((await shop.inspect('https://a.example/', '9')).status, 503);
+  const t = setInterval(() => gates.splice(0).forEach(g => g()), 5);
+  for (const id of ids) await finish(shop, id);
+  clearInterval(t);
+  assert.equal(most, 2);
+});
+
+test('private and internal addresses are refused before a judge is hired', async () => {
+  const { checkUrl } = await import('../judge/urlcheck.mjs');
+  const { shop, calls } = setup({ check: checkUrl });
+  for (const u of ['http://169.254.169.254/', 'http://localhost/', 'http://sprite.internal/v1/gateway/list', 'file:///etc/passwd', 'http://2130706433/', 'nonsense']) assert.equal((await shop.inspect(u, u)).status, 400, u);
+  assert.equal(calls.length, 0);
+});
+
+test('model lines that invent a number are thrown out, honest ones are kept, spend is counted', async () => {
+  const bad = setup({ page: { wordsFirstScreen: 300 }, ask: async () => ({ award: 'BEST 9000 WORDS', clerk: 'Loved by 41 percent of judges.', usd: 0.001 }) });
+  const j1 = await finish(bad.shop, (await bad.shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal(j1.trophy.source, 'template'); assert.ok(!j1.trophy.award.includes('9000'));
+  const good = setup({ page: { wordsFirstScreen: 300 }, ask: async () => ({ award: 'MOST WORDS BEFORE HELLO', clerk: 'I stopped reading before the first button.', usd: 0.001 }) });
+  const j2 = await finish(good.shop, (await good.shop.inspect('https://a.example/', 'x')).body.id);
+  assert.equal(j2.trophy.source, 'model'); assert.equal(good.shop.proof().modelSpendUsd, 0.001);
+});
+
+test('at the spend cap the model is not asked again', async () => {
+  let asked = 0;
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, limits: { spendUsd: 0.01 }, ask: async () => { asked++; return { award: '', clerk: '', usd: 0.01 }; } });
+  for (let i = 0; i < 3; i++) await finish(shop, (await shop.inspect('https://a.example/', String(i))).body.id);
+  assert.equal(asked, 1);
+});
+
+test('a private repo looks exactly like a missing one', async () => {
+  const asked = [];
+  const gh = publicGitHub(async p => { asked.push(p); return p === '/repos/me/secret' ? { status: 200, body: { private: true, visibility: 'private', homepage: 'https://x.example' } } : { status: 200, body: { content: 'c2VjcmV0' } }; });
+  assert.deepEqual(await gh('/repos/me/secret'), { status: 404, body: null });
+  assert.deepEqual(await gh('/repos/me/secret/readme'), { status: 404, body: null });
+  assert.deepEqual(asked, ['/repos/me/secret']);
+  assert.equal((await gh('/user')).status, 404);
+  assert.equal((await gh('/repos/me/../../user')).status, 404);
+});
+
+test('a public repo is readable', async () => {
+  const gh = publicGitHub(async p => ({ status: 200, body: p.endsWith('/readme') ? { content: 'aGk=' } : { private: false } }));
+  assert.equal((await gh('/repos/me/open/readme')).body.content, 'aGk=');
+});
+
+test('slips older than a day are thrown away with their photos', async () => {
+  let t = Date.now();
+  const { shop, dataDir } = setup({ now: () => t });
+  const id = (await shop.inspect('https://a.example/', 'x')).body.id; await finish(shop, id);
+  assert.ok(fs.existsSync(path.join(dataDir, 'shots', id)));
+  t += 25 * 36e5; await shop.sweep();
+  assert.equal(shop.load(id), null); assert.ok(!fs.existsSync(path.join(dataDir, 'shots', id)));
+});
+
+test('the visitor address is never written down', async () => {
+  const { shop, dataDir } = setup();
+  await finish(shop, (await shop.inspect('https://a.example/', '203.0.113.77')).body.id);
+  for (const f of ['shop.db', 'shop.db-wal']) if (fs.existsSync(path.join(dataDir, f))) assert.ok(!fs.readFileSync(path.join(dataDir, f)).includes('203.0.113.77'));
+});
+
+test('the night shift notices what changed', async () => {
+  const page = { wordsFirstScreen: 300 };
+  const { shop, dataDir } = setup({ driver: { visit: async () => ({ ...PAGE, ...page }) } });
+  const list = path.join(dataDir, 'mine.json'); fs.writeFileSync(list, JSON.stringify([{ name: 'Mine', url: 'https://a.example/' }]));
+  const a = await nightRun(shop, list); assert.equal(a.visits[0].change, null); assert.match(a.line, /1 is heading for a trophy: Mine/);
+  await new Promise(r => setTimeout(r, 3)); page.wordsFirstScreen = 40;
+  const b = await nightRun(shop, list); assert.equal(b.visits[0].change, 'fixed'); assert.match(b.line, /Nothing to engrave/);
+});
+
+test('every finding has a fix', () => { for (const r of ORDER) assert.ok(FIX[r], r); });
