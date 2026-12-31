@@ -11,7 +11,15 @@ export const THRESHOLDS = {
 };
 
 // Severity order from SPEC.md.
-export const ORDER = ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'no_live_page', 'one_day_build', 'made_up_user', 'unproven_claim'];
+export const ORDER = ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'no_live_page', 'one_day_build', 'made_up_user', 'unproven_claim', 'sideways_scroll', 'default_title', 'no_preview'];
+
+// Findings with no loss of their own borrow the closest loss from this pool.
+export const FLOP_POOL = { sideways_scroll: 'wrong_first_impression', default_title: 'wrong_first_impression', no_preview: 'wrong_first_impression' };
+
+// Untouched framework defaults, compared case-insensitively after trim.
+export const DEFAULT_TITLES = ['', 'Vite App', 'Vite + React', 'Vite + React + TS', 'Vite + Vue', 'Vite + Svelte', 'Create Next App', 'React App', 'Next.js App', 'Document', 'Untitled', 'Untitled Document', 'Home', 'index', 'My App', 'My Google AI Studio App', 'Svelte app', 'Nuxt App', 'Lovable App', 'v0 App'];
+const DEFAULT_SET = new Set(DEFAULT_TITLES.map(t => t.toLowerCase()));
+export const isDefaultTitle = t => DEFAULT_SET.has(String(t ?? '').trim().toLowerCase());
 
 const secs = ms => (Math.round(ms / 100) / 10).toFixed(1);
 
@@ -28,7 +36,7 @@ export function evaluate(page, repo) {
   if (page) {
     for (const c of page.couldNotTell || []) cnt.push(c);
     if (notVisited) {
-      for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece']) mark(k, "couldn't tell", page.refused ? 'not visited' : 'not judged');
+      for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'sideways_scroll', 'default_title', 'no_preview']) mark(k, "couldn't tell", page.refused ? 'not visited' : 'not judged');
     } else {
       // broken_page
       const errs = page.errors || [];
@@ -62,6 +70,26 @@ export function evaluate(page, repo) {
           `${L.dead.length} of the first ${L.checked} links ${L.dead.length === 1 ? 'is' : 'are'} dead: ${d.text ? `"${d.text.slice(0, 40)}" ` : ''}${d.href.slice(0, 80)} answered ${d.status === 'ENOTFOUND' ? 'with no such host' : d.status}.`);
       }
       mark('missing_piece', !loaded ? 'not run' : found.missing_piece ? 'flagged' : L.checked === 0 ? "couldn't tell" : 'passed', { checked: L.checked, dead: (L.dead || []).length, unsure: L.unsure });
+
+      // sideways_scroll: measured on the phone view after it settled; no measure = couldn't tell
+      const ph = page.phone;
+      if (loaded && ph && ph.sideways) {
+        const px = ph.scrollWidth - ph.innerWidth;
+        add('sideways_scroll', { tooWidePx: px, scrollWidth: ph.scrollWidth, innerWidth: ph.innerWidth }, `On a ${ph.innerWidth} px wide phone the page is ${px} px too wide and scrolls sideways.`);
+      }
+      mark('sideways_scroll', !loaded ? 'not run' : !ph ? "couldn't tell" : found.sideways_scroll ? 'flagged' : 'passed', ph ? ph.scrollWidth - ph.innerWidth : undefined);
+
+      // default_title and no_preview: only from a read taken after the page settled
+      const meta = page.meta;
+      const settled = !!(meta && meta.settled);
+      if (loaded && settled && isDefaultTitle(page.title)) {
+        add('default_title', { title: page.title || '' }, page.title ? `The browser tab still says "${page.title}".` : 'The browser tab has no title at all.');
+      }
+      mark('default_title', !loaded ? 'not run' : !settled ? "couldn't tell" : found.default_title ? 'flagged' : 'passed', page.title || '');
+      if (loaded && settled && !meta.ogImage && !meta.twitterImage) {
+        add('no_preview', { lookedFor: ['og:image', 'twitter:image'], ogTitle: !!meta.ogTitle }, 'No og:image or twitter:image tag, so a shared link shows no picture.');
+      }
+      mark('no_preview', !loaded ? 'not run' : !settled ? "couldn't tell" : found.no_preview ? 'flagged' : 'passed', meta ? { ogImage: meta.ogImage, twitterImage: meta.twitterImage, ogTitle: meta.ogTitle } : undefined);
     }
   }
 
@@ -128,7 +156,8 @@ export function wordOverlap(text, flop) {
 
 /** Pick among flops with that reason by scorer(text, flop). Returns a flop, or a Promise of one if the scorer is async. */
 export function pickFlop(reason, text, flops, scorer = wordOverlap) {
-  const pool = (Array.isArray(flops) ? flops : flops?.flops || []).filter(f => f.reason === reason);
+  const want = FLOP_POOL[reason] || reason;
+  const pool = (Array.isArray(flops) ? flops : flops?.flops || []).filter(f => f.reason === want);
   if (!pool.length) return null;
   if (pool.length === 1) return pool[0];
   const scores = pool.map(f => scorer(text, f));
@@ -138,7 +167,7 @@ export function pickFlop(reason, text, flops, scorer = wordOverlap) {
 
 // ---------- checking model text ----------
 const INSULTS = ['stupid', 'idiot', 'idiots', 'idiotic', 'dumb', 'lazy', 'loser', 'losers', 'pathetic', 'moron', 'moronic', 'incompetent', 'clown', 'clowns', 'useless', 'worthless', 'amateur', 'amateurs', 'amateurish', 'fraud', 'scam', 'scammer', 'scammers', 'ugly', 'embarrassing', 'hack', 'hacks', 'suck', 'sucks', 'crap', 'crappy', 'shit', 'shitty', 'fuck', 'fucking', 'garbage', 'disgrace', 'clueless', 'talentless', 'liar', 'liars', 'cheat', 'cheater'];
-const VOCAB = new Set(`for of to on in at by with without within from into onto off over under up down out about around across against among between through toward towards can't won't don't doesn't didn't isn't wasn't aren't couldn't wouldn't shouldn't haven't hasn't cannot can will would should could might must may shall be is are was were been being am do does did done have has had having get gets a above achievement add added after again ah all almost almost-there alone alpha also although always an and any anybody anyone anything anyway app apparently apps ask asked attempt attempts attendance attended audience available award award-winning awards back bad beat because before believe beloved below benchmark best beta better big biggest blank bold both bottom brave bravely bravest break breakfast brightest broke broken bronze build built but certificate champion champions choice claim claims clearly clerk click closest club come coming commit commits concept concepts congrats congratulations construction contribution contributions counter craft crowd cup cut cuts data day days deepest demo demos door doors during each early echo echoes effort efforts eight emptiest empty empty-handed engraved engraving enthusiasm enthusiastic error errors essay even eventually every everybody's everyone everything excellence fans fast faster few fewer fifty file filed filing find fine finest first first-place five fix fixed forty found four frankly friend friends front future gate gates get ghost ghosts give go gold good got graded grand grandest great greatest guest guests he heaviest hello her here heroic hi hidden his hm hmm honest honestly honor honour honourable hour hours how however hundred i i'd i'll i'm i've idea ideas if imaginary imperfect inside invisible invitation invite invites it it's its joke judge judged judges just keep key keys landing last last-minute late later launch launched least leave leaves left less let lifetime lightest line lines link links listen loaded loading lock locked locks log lonely long longest look lose lost loudest lovely lucky made make many mat maybe me meanwhile medal member members memorial mention mentions minute minutes missing more most move much my nearest nearly nearly-there never new next nice night nights nine no noble nobody nobody's none nor not nothing nowhere number numbers oh ok okay old once one only open or our outside outstanding page pages participation password patience pending people perfect perhaps person place plaque plastic please potential prayer private prize prizes promise promising proof proofs proudest public put queue quick quiet quietest read readme ready remove repo request ribbon right room rope runner runner-up saddest said say saying says screen screens second second-place seconds secret see send sent service services seven shame she shelf ship shipped short shortest show showed shows sign signed silence silent silver since site six slow slowest small smallest so some somebody someday somehow someone something soon sorriest sorry source sourced special spirit spirited start started starts still stop stranger strangers strong such supporting sure take takes tallest tell ten than thank thanks that the their them then there these they thirty this those though thousand three ticket tickets today told tomorrow tonight too took top town tried trophies trophy trust try twenty twice two under unknown unless unlocked unseen until us use used user users velvet very vision visionary visitor visitors wait waitlist wall wallet walls watch we week welcome well what when where whether which while who whom whose why widest win window windows won word words work worked working works worse worst wrong yes yesterday yet you you're your`.split(' '));
+const VOCAB = new Set(`for of to on in at by with without within from into onto off over under up down out about around across against among between through toward towards can't won't don't doesn't didn't isn't wasn't aren't couldn't wouldn't shouldn't haven't hasn't cannot can will would should could might must may shall be is are was were been being am do does did done have has had having get gets a above achievement add added after again ah all almost almost-there alone alpha also although always an and any anybody anyone anything anyway app apparently apps ask asked attempt attempts attendance attended audience available award award-winning awards back bad beat because before believe beloved below benchmark best beta better big biggest blank bold both bottom brave bravely bravest break breakfast brightest broke broken bronze build built but certificate champion champions choice claim claims clearly clerk click closest club come coming commit commits concept concepts congrats congratulations construction contribution contributions counter craft crowd cup cut cuts data day days deepest demo demos door doors during each early echo echoes effort efforts eight emptiest empty empty-handed engraved engraving enthusiasm enthusiastic error errors essay even eventually every everybody's everyone everything excellence fans fast faster few fewer fifty file filed filing find fine finest first first-place five fix fixed forty found four frankly friend friends front future gate gates get ghost ghosts give go gold good got graded grand grandest great greatest guest guests he heaviest hello her here heroic hi hidden his hm hmm honest honestly honor honour honourable hour hours how however hundred i i'd i'll i'm i've idea ideas if imaginary imperfect inside invisible invitation invite invites it it's its joke judge judged judges just keep key keys landing last last-minute late later launch launched least leave leaves left less let lifetime lightest line lines link links listen loaded loading lock locked locks log lonely long longest look lose lost loudest lovely lucky made make many mat maybe me meanwhile medal member members memorial mention mentions minute minutes missing more most move much my nearest nearly nearly-there never new next nice night nights nine no noble nobody nobody's none nor not nothing nowhere number numbers oh ok okay old once one only open or our outside outstanding page pages participation password patience pending people perfect perhaps person place plaque plastic please potential prayer private prize prizes promise promising proof proofs proudest public put queue quick quiet quietest read readme ready remove repo request ribbon right room rope runner runner-up saddest said say saying says screen screens second second-place seconds secret see send sent service services seven shame she shelf ship shipped short shortest show showed shows sign signed silence silent silver since site six slow slowest small smallest so some somebody someday somehow someone something soon sorriest sorry source sourced special spirit spirited start started starts still stop stranger strangers strong such supporting sure take takes tallest tell ten than thank thanks that the their them then there these they thirty this those though thousand three ticket tickets today told tomorrow tonight too took top town tried trophies trophy trust try twenty twice two under unknown unless unlocked unseen until us use used user users velvet very vision visionary visitor visitors wait waitlist wall wallet walls watch we week welcome well what when where whether which while who whom whose why widest win window windows won word words work worked working works worse worst wrong yes yesterday yet you you're your phone phones sideways impression forgettable name names nameless tag tags entry entries year years shared share sharing paste preview previews picture tab tabs chat thumb slide wide wider fit box bare text`.split(' '));
 const TECH = new Set(['http', 'https', 'html', 'url', 'urls', 'api', 'apis', 'json', 'png', 'readme', 'ok', 'faq', 'ui', 'ux', 'cli', 'ci', 'pdf', 'id', 'ids']);
 
 function flatten(v, out = []) {
@@ -232,6 +261,18 @@ const T = {
   unproven_claim: [
     () => ({ award: "TRUST ME, IT'S FASTER", clerk: 'A big number in the README and no test, link or data next to it. Show the working.' }),
     () => ({ award: 'BEST NUMBER WITHOUT A SOURCE', clerk: 'The claim is bold. The proof is missing. Put the benchmark one line below it.' }),
+  ],
+  sideways_scroll: [
+    e => ({ award: 'WIDEST PHONE SCREEN IN TOWN', clerk: `On a phone it is ${e.tooWidePx} px too wide. The judge's thumb will find that before the point of it.` }),
+    e => ({ award: 'MOST SIDEWAYS FIRST IMPRESSION', clerk: `The page is ${e.tooWidePx} px wider than the phone it opened on. Make it fit and nobody has to slide.` }),
+  ],
+  default_title: [
+    e => ({ award: 'MOST FORGETTABLE NAME TAG', clerk: e.title ? `The tab still says "${e.title}". In a row of open tabs, that one is nobody's.` : 'The tab has no name at all. In a row of open tabs, that one is nobody\'s.' }),
+    e => ({ award: 'NAMELESS ENTRY OF THE YEAR', clerk: e.title ? `The tab reads "${e.title}", as it came out of the box. Give it the project's name.` : 'The tab is blank. Give it the project\'s name before a judge loses it.' }),
+  ],
+  no_preview: [
+    () => ({ award: 'INVISIBLE WHEN SHARED', clerk: 'No og:image or twitter:image tag. Paste the link in a chat and it arrives as a bare line of text.' }),
+    () => ({ award: 'BEST BLANK LINK PREVIEW', clerk: 'Shared anywhere, this link shows no picture. One og:image tag fixes that.' }),
   ],
 };
 const GENERIC = [

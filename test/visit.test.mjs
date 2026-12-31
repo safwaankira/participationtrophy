@@ -5,7 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { visit, LAUNCH_ARGS, blockedHost, ourSideFailure } from '../judge/visit.mjs';
-import { findings } from '../src/verdict.mjs';
+import { findings, evaluate } from '../src/verdict.mjs';
 import { startFixtures } from './fixtures/server.mjs';
 
 let fx, tmp;
@@ -103,7 +103,62 @@ describe('visit fixtures', { concurrency: 4 }, () => {
     assert.ok(!r.errors.some(e => /hard limit/.test(e)), JSON.stringify(r.errors));
     assert.ok(r.timings.totalMs < 27000, `total ${r.timings.totalMs}`);
     assert.match(r.couldNotTell.join(' '), /phone screenshot/);
+    assert.equal(r.phone, null, 'phone step timed out');
+    assert.match(r.couldNotTell.join(' '), /scrolls sideways/);
+    const e = evaluate(r, null);
+    assert.equal(e.checked.find(c => c.check === 'sideways_scroll').result, "couldn't tell");
     assert.deepEqual(reasons(r), []);
+  });
+
+  test('page wider than the phone is sideways_scroll, with how many px', async () => {
+    const r = await run('/wide.html', 'wide');
+    assert.equal(r.phone.innerWidth, 390);
+    assert.ok(r.phone.scrollWidth >= 620, JSON.stringify(r.phone));
+    assert.equal(r.phone.sideways, true);
+    const f = findings(r, null);
+    assert.deepEqual(f.map(x => x.reason), ['sideways_scroll']);
+    assert.equal(f[0].evidence.tooWidePx, r.phone.scrollWidth - 390);
+  });
+
+  test('wide content clipped by overflow-x: hidden is NOT sideways_scroll', async () => {
+    const r = await run('/wide-hidden.html', 'wide-hidden');
+    assert.equal(r.phone.sideways, false);
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('a wide table inside its own scroller is NOT sideways_scroll', async () => {
+    const r = await run('/wide-scroller.html', 'wide-scroller');
+    assert.ok(r.phone.scrollWidth - r.phone.innerWidth <= 12, JSON.stringify(r.phone));
+    assert.equal(r.phone.sideways, false);
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('title and og:image set by script after load: neither default_title nor no_preview', async () => {
+    const r = await run('/late-head.html', 'late-head');
+    assert.equal(r.title, 'Late Head');
+    assert.equal(r.meta.settled, true);
+    assert.equal(r.meta.ogImage, '/og.png');
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('framework default title (any case, padded) and a blank og:image: default_title and no_preview', async () => {
+    const r = await run('/default-title.html', 'default-title');
+    assert.equal(r.title, 'vite + react');
+    assert.equal(r.meta.ogImage, null, 'blank content does not count');
+    assert.equal(r.meta.ogTitle, true);
+    const f = findings(r, null);
+    assert.deepEqual(f.map(x => x.reason), ['default_title', 'no_preview']);
+    assert.equal(f[0].evidence.title, 'vite + react');
+    assert.deepEqual(f[1].evidence, { lookedFor: ['og:image', 'twitter:image'], ogTitle: true });
+  });
+
+  test('no title at all is default_title; twitter:image alone is a preview', async () => {
+    const r = await run('/no-title.html', 'no-title');
+    assert.equal(r.title, null);
+    assert.equal(r.meta.twitterImage, '/tw.png');
+    const f = findings(r, null);
+    assert.deepEqual(f.map(x => x.reason), ['default_title']);
+    assert.match(f[0].say, /no title at all/);
   });
 
   test('"Loading…" placeholder does not count as content: still slow', async () => {

@@ -50,6 +50,9 @@ The shop never holds a token. It forks, runs and destroys judges through Sprites
 | one_day_build | repo with every commit within 24 hours | one_day_build |
 | made_up_user | page or README says its users or data are fictional, sample or demo only | made_up_user |
 | unproven_claim | README has a percentage or "x faster" claim and no link, test, benchmark or data file near it | unproven_claim |
+| sideways_scroll | on the 390 px phone view, after it settled, the page really scrolls sideways: more than 12 px too wide, html/body not overflow-x hidden/clip, and setting scrollLeft moves it | wrong_first_impression |
+| default_title | after settling, the tab title is empty or an untouched framework default (exact list in src/verdict.mjs) | wrong_first_impression |
+| no_preview | after settling, no og:image or twitter:image meta with non-empty content | wrong_first_impression |
 Severity order is the order above. Every finding carries evidence: the number, the link or the quoted words. "Couldn't tell" is a valid answer and is shown as such. No findings means no trophy.
 Links blocked by bot protection (403, 429, 999) count as "couldn't tell", never as dead.
 

@@ -3,14 +3,15 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { evaluate, findings, verdict, checkLine, template, cleanLine, pickFlop, ORDER, THRESHOLDS } from '../src/verdict.mjs';
+import { evaluate, findings, verdict, checkLine, template, cleanLine, pickFlop, ORDER, THRESHOLDS, FLOP_POOL, DEFAULT_TITLES, isDefaultTitle } from '../src/verdict.mjs';
 
 const flops = JSON.parse(fs.readFileSync(new URL('../data/flops.json', import.meta.url), 'utf8'));
 const cleanPage = (over = {}) => ({
   url: 'https://thing.example.app/', finalUrl: 'https://thing.example.app/', ok: true, status: 200, title: 'Thing',
   firstContentMs: 900, firstContentRuns: [900], wordsFirstScreen: 40, emptyAt10s: false,
   door: { locked: false, evidence: [], waysIn: [] }, links: { checked: 4, dead: [], unsure: 0 },
-  madeUp: null, text: 'Thing does a thing.', errors: [], couldNotTell: [], refused: null, notJudged: null, ...over,
+  madeUp: null, text: 'Thing does a thing.', errors: [], couldNotTell: [], refused: null, notJudged: null,
+  phone: { scrollWidth: 390, innerWidth: 390, sideways: false }, meta: { ogImage: '/og.png', twitterImage: null, ogTitle: true, settled: true }, ...over,
 });
 const repoOk = (over = {}) => ({
   ok: true, fork: false, commits: { count: 3, hours: 5, days: 1, first: 'a', last: 'b', capped: false }, oneDayBuild: true,
@@ -153,6 +154,9 @@ describe('checkLine', () => {
       one_day_build: [{ commits: 3, hours: 21.5 }, { commits: 1, hours: 0 }],
       made_up_user: [{ quote: 'All users are fictional.' }],
       unproven_claim: [{ claim: '40% faster', lineNo: 3 }],
+      sideways_scroll: [{ tooWidePx: 220, scrollWidth: 610, innerWidth: 390 }],
+      default_title: [{ title: 'Vite + React' }, { title: '' }, { title: 'My Google AI Studio App' }],
+      no_preview: [{ lookedFor: ['og:image', 'twitter:image'], ogTitle: false }],
     };
     let n = 0;
     for (const [reason, list] of Object.entries(EV)) for (const e of list) for (const v of [0, 1]) {
@@ -163,7 +167,61 @@ describe('checkLine', () => {
       assert.ok(c.ok, `${reason}/${v} clerk "${t.clerk}": ${c.problems}`);
       n++;
     }
-    assert.ok(n >= 18);
+    assert.ok(n >= 28);
+    for (const r of ['sideways_scroll', 'default_title', 'no_preview']) for (const v of [0, 1]) {
+      const t = template(r, { tooWidePx: 220, title: 'Vite App' }, v);
+      assert.ok(t.award.length <= 34 && t.clerk.length <= 140 && !t.clerk.includes('!'), r);
+    }
     for (const v of [0, 1]) assert.ok(checkLine(cleanLine(v), {}).ok, cleanLine(v));
+  });
+});
+
+describe('smaller findings', () => {
+  const wide = { phone: { scrollWidth: 610, innerWidth: 390, sideways: true } };
+  test('they sit below all nine, in this order', () => {
+    assert.deepEqual(ORDER.slice(-3), ['sideways_scroll', 'default_title', 'no_preview']);
+    const page = cleanPage({ ...wide, title: 'Vite App', meta: { ogImage: null, twitterImage: null, ogTitle: false, settled: true }, madeUp: 'All users are fictional.' });
+    assert.deepEqual(reasons(page, null), ['made_up_user', 'sideways_scroll', 'default_title', 'no_preview']);
+  });
+  test('a page with nothing big wrong can still earn a trophy for them', () => {
+    const v = verdict(cleanPage({ ...wide }), null, { flops });
+    assert.equal(v.trophy.reason, 'sideways_scroll');
+    assert.equal(v.trophy.evidence.tooWidePx, 220);
+    assert.equal(v.trophy.flop.id !== undefined, true);
+  });
+  test('sideways needs the real-scroll flag, not just a wide measure', () => {
+    assert.deepEqual(reasons(cleanPage({ phone: { scrollWidth: 610, innerWidth: 390, sideways: false } }), null), []);
+  });
+  test("couldn't tell: no phone measure, head never settled, page not loaded", () => {
+    let e = evaluate(cleanPage({ phone: null, title: 'Vite App', meta: { ogImage: null, twitterImage: null, ogTitle: false, settled: false } }), null);
+    assert.deepEqual(e.findings, []);
+    for (const k of ['sideways_scroll', 'default_title', 'no_preview']) assert.equal(e.checked.find(c => c.check === k).result, "couldn't tell", k);
+    e = evaluate(cleanPage({ phone: null, meta: null }), null);
+    assert.deepEqual(e.findings, []);
+    e = evaluate(cleanPage({ ...wide, status: 500, title: '', meta: { ogImage: null, settled: true } }), null);
+    assert.deepEqual(e.findings.map(f => f.reason), ['broken_page']);
+    e = evaluate(cleanPage({ ...wide, refused: 'IP address instead of a host name' }), null);
+    assert.deepEqual(e.findings, []);
+  });
+  test('default titles: exact list, case-insensitive after trim, nothing else', () => {
+    assert.equal(DEFAULT_TITLES.length, 20);
+    for (const t of DEFAULT_TITLES) { assert.equal(isDefaultTitle(t), true, t); assert.equal(isDefaultTitle(`  ${t.toUpperCase()} `), true, t); }
+    assert.equal(isDefaultTitle(null), true, 'no title');
+    for (const t of ['Morning Box', 'Vite App Store', 'Home Depot deals', 'Documents', 'My Apps', 'React App Builder']) assert.equal(isDefaultTitle(t), false, t);
+    assert.deepEqual(reasons(cleanPage({ title: 'Home' }), null), ['default_title']);
+    assert.deepEqual(reasons(cleanPage({ title: 'Homework Helper' }), null), []);
+  });
+  test('og:image or twitter:image is enough; the evidence says what was looked for', () => {
+    assert.deepEqual(reasons(cleanPage({ meta: { ogImage: null, twitterImage: '/t.png', ogTitle: false, settled: true } }), null), []);
+    const f = findings(cleanPage({ meta: { ogImage: null, twitterImage: null, ogTitle: true, settled: true } }), null);
+    assert.deepEqual(f[0].evidence, { lookedFor: ['og:image', 'twitter:image'], ogTitle: true });
+  });
+  test('their closest loss comes from the wrong_first_impression pool', () => {
+    for (const r of ['sideways_scroll', 'default_title', 'no_preview']) {
+      assert.equal(FLOP_POOL[r], 'wrong_first_impression');
+      const f = pickFlop(r, 'a phone page', flops);
+      assert.ok(f, r);
+      assert.equal(f.reason, 'wrong_first_impression');
+    }
   });
 });

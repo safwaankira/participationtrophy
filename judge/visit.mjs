@@ -103,7 +103,7 @@ const PHONE = { width: 390, height: 844 };
 // Runs in the page. Defines window.__pt helpers and records the first useful-content moment.
 const PAGE_SCRIPT = `(() => {
   if (window.top !== window || window.__pt) return;
-  const MIN_WORDS = __MIN_WORDS__, MW = __MW__, MH = __MH__;
+  const MIN_WORDS = __MIN_WORDS__, MW = __MW__, MH = __MH__, SETTLE = __SETTLE__;
   const isWord = w => /[\\p{L}\\p{N}]/u.test(w);
   const vis = el => {
     if (!el || !el.checkVisibility) return false;
@@ -191,7 +191,28 @@ const PAGE_SCRIPT = `(() => {
     }
     return out;
   }
-  window.__pt = { first: null, firstWhat: null, firstAny: null, sig: '', changed: Date.now(), words: 0, measure, controls, links };
+  // Title and share-preview tags. settled: loaded and quiet for SETTLE ms, so late script changes are in.
+  function head() {
+    const meta = keys => { for (const el of document.querySelectorAll('meta')) {
+      const k = (el.getAttribute('property') || el.getAttribute('name') || '').trim().toLowerCase();
+      const c = (el.getAttribute('content') || '').trim();
+      if (keys.includes(k) && c) return c.slice(0, 300);
+    } return null; };
+    const pt = window.__pt;
+    return { title: document.title || '', ogImage: meta(['og:image']), twitterImage: meta(['twitter:image']), ogTitle: !!meta(['og:title']),
+      settled: document.readyState === 'complete' && pt.loadedAt !== null && Date.now() - pt.loadedAt >= SETTLE };
+  }
+  // Phone view: can the document really be scrolled sideways? Restores scrollLeft afterwards.
+  function sideways() {
+    const se = document.scrollingElement || document.documentElement;
+    const sw = se.scrollWidth, iw = innerWidth;
+    const clipped = [document.documentElement, document.body].some(e => e && /^(hidden|clip)$/.test(getComputedStyle(e).overflowX));
+    let moves = false;
+    if (sw - iw > 12 && !clipped) { const before = se.scrollLeft; se.scrollLeft = before + 40; moves = se.scrollLeft !== before; se.scrollLeft = before; }
+    return { scrollWidth: sw, innerWidth: iw, sideways: sw - iw > 12 && !clipped && moves };
+  }
+  window.__pt = { first: null, firstWhat: null, firstAny: null, sig: '', changed: Date.now(), words: 0, loadedAt: null, measure, controls, links, head, sideways };
+  addEventListener('load', () => { window.__pt.loadedAt = Date.now(); });
   const tick = () => {
     const pt = window.__pt;
     if (pt.first !== null) return;
@@ -297,7 +318,7 @@ async function openContext(browser, L, allowLocal) {
     viewport: VIEW, locale: 'en-US', userAgent: USER_AGENT, acceptDownloads: false,
     permissions: [], serviceWorkers: 'block', javaScriptEnabled: true,
   });
-  await context.addInitScript({ content: PAGE_SCRIPT.replace('__MIN_WORDS__', L.firstContentWords).replace('__MW__', L.mediaW).replace('__MH__', L.mediaH) });
+  await context.addInitScript({ content: PAGE_SCRIPT.replace('__MIN_WORDS__', L.firstContentWords).replace('__MW__', L.mediaW).replace('__MH__', L.mediaH).replace('__SETTLE__', L.settleMs) });
   const st = { context, page: null, blocked: 0, pendingRedirect: null, mainError: null };
   const hostCache = new Map();
   const hostOk = host => {
@@ -404,7 +425,7 @@ export async function visit(input, opts = {}) {
     firstContentMs: null, firstContentRuns: [], firstContent: null, wordsFirstScreen: null, emptyAt10s: null,
     door: { locked: false, evidence: [], waysIn: [] },
     links: { checked: 0, dead: [], unsure: 0 },
-    madeUp: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null, notJudged: null,
+    madeUp: null, phone: null, meta: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null, notJudged: null,
   };
   const notJudged = why => { result.notJudged = why; result.couldNotTell.push(`not judged: ${why}`); };
 
@@ -487,7 +508,7 @@ export async function visit(input, opts = {}) {
     snap = await evalT(page, max => {
       const pt = window.__pt; if (!pt) return null;
       const m = pt.measure();
-      return { m, controls: pt.controls(), links: pt.links(max), title: document.title, text: (document.body && document.body.innerText) || '' };
+      return { m, controls: pt.controls(), links: pt.links(max), title: document.title, head: pt.head(), text: (document.body && document.body.innerText) || '' };
     }, L.maxLinks, 5000);
     if (snap) {
       result.title = (snap.title || '').trim().slice(0, 200) || null;
@@ -527,6 +548,7 @@ export async function visit(input, opts = {}) {
     const linkList = snap ? snap.links : [];
     const linksP = checkLinks(linkList, { allowLocal, deadline, timeoutMs: L.linkTimeoutMs, concurrency: L.linkConcurrency })
       .then(r => { result.links = { checked: r.checked, dead: r.dead, unsure: r.unsure }; result.linksUnsure = r.unsureList; step('links', true, { checked: r.checked, dead: r.dead.length, unsure: r.unsure }); });
+    let phoneHead = null;
     const phoneP = (async () => {
       if (Date.now() > deadline - 3000) { result.couldNotTell.push('no phone screenshot: out of time'); return; }
       const ps = Date.now();
@@ -538,11 +560,28 @@ export async function visit(input, opts = {}) {
           if (pt && pt.first !== null && Date.now() >= pt.first + 500) break;
           await sleep(L.pollMs);
         }
+        // Let it settle (loaded + quiet), then read sideways scroll and the head from this same load.
+        while (Date.now() < deadline - 2500 && Date.now() - ps < 9000) {
+          const ok = await evalT(page, () => !!(window.__pt && window.__pt.head().settled), null, 1000);
+          if (ok) break;
+          await sleep(L.pollMs);
+        }
+        const ph = await evalT(page, () => window.__pt ? { side: window.__pt.sideways(), head: window.__pt.head() } : null, null, 2000);
+        if (ph && ph.head.settled) { result.phone = ph.side; phoneHead = ph.head; }
         await shoot('phone.jpg', true);
       } catch (e) { result.errors.push(`phone shot: ${String(e.message).split('\n')[0].slice(0, 80)}`); }
       if (out && !result.shots.some(f => f.endsWith('phone.jpg'))) result.couldNotTell.push('no phone screenshot: the page did not respond after the reload');
     })();
     await Promise.all([linksP, phoneP]);
+    if (snap && !result.phone) result.couldNotTell.push('phone view: could not tell whether it scrolls sideways');
+    // Title and preview tags: the latest read taken after the page settled; none settled = couldn't tell.
+    const h = [phoneHead, snap && snap.head].find(x => x && x.settled) || null;
+    const any = h || (snap && snap.head) || null;
+    if (any) {
+      if (h) result.title = (h.title || '').trim().slice(0, 200) || null;
+      result.meta = { ogImage: any.ogImage, twitterImage: any.twitterImage, ogTitle: any.ogTitle, settled: !!h };
+      if (!h) result.couldNotTell.push('title and preview tags: the page never settled');
+    }
     if (result.links.unsure) result.couldNotTell.push(`${result.links.unsure} of ${result.links.checked} links: couldn't tell`);
     if (st.blocked) result.blockedRequests = st.blocked;
   })().catch(e => { result.errors.push(`judge error: ${String(e.message || e).split('\n')[0].slice(0, 160)}`); });
