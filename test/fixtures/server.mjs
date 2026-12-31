@@ -27,6 +27,18 @@ export async function startFixtures() {
         if (n === 1) await new Promise(r => setTimeout(r, 6000));
         return send(200, await fs.readFile(path.join(PAGES, 'clean.html')));
       }
+      // A bot wall in front of the page (403 with a challenge page): couldn't tell, never broken.
+      case '/botwall': return send(403, await fs.readFile(path.join(PAGES, 'botwall.html')), undefined, { 'cf-mitigated': 'challenge' });
+      // A free host waking a sleeping app answers 503 with a "waking up" page.
+      case '/asleep': return send(503, await fs.readFile(path.join(PAGES, 'asleep.html')));
+      // A bot manager: bare clients are sent to an error page, browser-like requests are served.
+      case '/needs-browser': return req.headers['accept-language'] ? send(200, '<p>ok</p>') : send(302, '', 'text/plain', { location: '/missing' });
+    }
+    // A one-page app that answers 404 to every direct request, then draws the page in the browser.
+    if (u.pathname.startsWith('/spa/')) {
+      return send(404, `<!doctype html><title>Explorer</title><div id="app"></div><script>document.getElementById('app').innerHTML = '<h1>Record ${u.pathname.slice(5).replace(/[^\w/]/g, '')}</h1><p>' + 'Summary messages transactions balance memo created by the agent on the test network today '.repeat(3) + '</p>';</script>`);
+    }
+    switch (u.pathname) {
       // What the Sprite egress proxy answers for a request that names a raw IP.
       case '/egress-refused': return send(400, 'malformed authority: names an IP address', 'text/plain', { 'x-sprite-egress-error': 'malformed_authority' });
     }

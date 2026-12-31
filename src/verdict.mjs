@@ -37,6 +37,12 @@ export function evaluate(page, repo) {
     for (const c of page.couldNotTell || []) cnt.push(c);
     if (notVisited) {
       for (const k of ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'sideways_scroll', 'default_title', 'no_preview']) mark(k, "couldn't tell", page.refused ? 'not visited' : 'not judged');
+    } else if (page.asleep) {
+      // The host showed its own "waking up" page: the app exists, a judge waits, and nothing
+      // else on the first screen is the project's.
+      add('slow', { asleep: page.asleep, url: page.finalUrl || page.url }, `The host showed "${page.asleep.slice(0, 60)}" instead of the app: it was asleep, and a judge waits while it wakes.`);
+      mark('slow', 'flagged', 'asleep');
+      for (const k of ['broken_page', 'locked_door', 'too_much_to_read', 'missing_piece', 'sideways_scroll', 'default_title', 'no_preview']) mark(k, "couldn't tell", 'host was waking the app');
     } else {
       // broken_page
       const errs = page.errors || [];
@@ -235,8 +241,8 @@ const T = {
     e => ({ award: 'MEMBERS ONLY, MEMBERS NONE', clerk: `First screen offers ${q(e.evidence?.[0])} and nothing else. Leave a demo outside the door.` }),
   ],
   slow: [
-    e => ({ award: 'LONGEST WAIT FOR A WELCOME', clerk: `${e.seconds} seconds before anything useful showed up. I timed it. So will they.` }),
-    e => ({ award: 'PATIENCE OF THE JUDGES CUP', clerk: `Took ${e.seconds} seconds to say hello. Most judges give it five.` }),
+    e => ({ award: 'LONGEST WAIT FOR A WELCOME', clerk: e.asleep ? 'It was asleep when I came. The host showed its waiting page, not the project. So will the judges.' : `${e.seconds} seconds before anything useful showed up. I timed it. So will they.` }),
+    e => ({ award: 'PATIENCE OF THE JUDGES CUP', clerk: e.asleep ? 'First thing on screen was the host waking it up. Keep it awake while the judging runs.' : `Took ${e.seconds} seconds to say hello. Most judges give it five.` }),
   ],
   too_much_to_read: [
     e => ({ award: 'MOST WORDS BEFORE HELLO', clerk: `${e.words} words on the first screen. Nobody reads that many before they see it work.` }),

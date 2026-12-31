@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkRepo, parseRepoUrl, demoLinks, findClaims, isClaimLine, commitStats } from '../src/repo.mjs';
 import { evaluate } from '../src/verdict.mjs';
+import { findMadeUp } from '../judge/textcheck.mjs';
 
 const DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'repos');
 const load = name => JSON.parse(fs.readFileSync(path.join(DIR, name + '.json'), 'utf8'));
@@ -146,6 +147,25 @@ describe('claims', () => {
   test('what counts as a claim', () => {
     for (const l of ['3x faster than SQLite', 'cuts cost by 62%', '9/10 users finished', '10× cheaper at scale']) assert.equal(isClaimLine(l), true, l);
     for (const l of ['open 24/7', 'released 12/25 2026', 'released 25/12 2026', 'see [docs](https://x.example/100%)', 'width: 100px', 'v2.0 is out']) assert.equal(isClaimLine(l), false, l);
+  });
+  test('numbers that are settings, ranges, versions or table headers are not claims; results are', () => {
+    for (const l of ['| Windows 10/11 | Primary target. |', 'Before any swap, the price must be within 2% of the feed.', '| GitHub activity | 20% | Contribution frequency, repo count |',
+      '(1 millisecond = 1/1000 of a second).', 'At **70 % or more** the audience applauds; below that, the dim seats pulse once.', 'charge level 0–100 %. A name must be 1–40 characters.',
+      '| Do nothing | 0 / 5 / 0 | 0 / 5 / 0 |', 'A trade that loses more than 1.5% to fees scores lower. Fewer trades than that are skipped.',
+      'Each card shows recent accuracy with a marker at the 80% target.', 'Comfort needs 45% wins. The cheaper agent is not chosen over one that covers the job.', 'full size below 2.5%, shrinking to nothing; the more cover people buy, the higher the odds', 'For example, #378 of 12,450 is **Top 3.1%**.'])
+      assert.equal(isClaimLine(l), false, l);
+    for (const l of ['| **Uncached input + output** | 10,982 | 10,321 | 6.02% fewer |', 'Demo mode reduces serverless costs by 90%+', '88%–94% hit-rate via predictive caching', '62% of users came back', 'Analysis showed that the records were about 72% fraudulent'])
+      assert.equal(isClaimLine(l), true, l);
+    assert.equal(findClaims('| Model | 80% Cov. | False-Alarm Reduction |\n|---|---|---|\n| v1 | 12 | 3 |', []).length, 0, 'a table header is not a claim');
+    assert.equal(findClaims('| Run | Accuracy |\n|---|---|\n| Holdout | 10/12 |', []).length, 1, 'a result row under an accuracy header is a claim');
+  });
+  test('what does not count as made-up users or data', () => {
+    for (const t of ['Verified with real, non-simulated transactions on Base.', 'Its wallet key is generated inside the enclave and never leaves it.', "The demo account's cap is $5 a day.",
+      'The optional demo wallet stores its key in the browser.', '- **Social Media Monitoring** – Identify potential fake profiles and brand impersonation.',
+      'The review also identifies arithmetic errors and placeholder results.', '| `data/`, `example-prompts/` | Sample data, prompts and screenshots |'])
+      assert.equal(findMadeUp(t), null, t);
+    for (const t of ['Try seeded accounts with fictional sample files.', 'Deterministic SDK · Synthetic data · No funds', 'The workers, customers and jobs are sample data.', 'All users shown in the demo are fictional.', 'Log in as one of the demo users.'])
+      assert.ok(findMadeUp(t), t);
   });
   test('support: a link, or a proof path that exists, within 3 lines', () => {
     assert.equal(one('40% faster\n\n[benchmark](https://github.com/a/b/blob/main/bench.md)').supported, true);

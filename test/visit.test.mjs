@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { visit, LAUNCH_ARGS, blockedHost, ourSideFailure } from '../judge/visit.mjs';
+import { visit, LAUNCH_ARGS, blockedHost, ourSideFailure, checkLinks, judgeDoor, findBotWall, findAsleep, reservedHost } from '../judge/visit.mjs';
 import { findings, evaluate } from '../src/verdict.mjs';
 import { startFixtures } from './fixtures/server.mjs';
 
@@ -188,6 +188,45 @@ describe('visit fixtures', { concurrency: 4 }, () => {
     assert.deepEqual(reasons(r), []);
   });
 
+  test('a bot wall in front of the page is couldn\'t tell, never broken_page', async () => {
+    const r = await run('/botwall', 'botwall');
+    assert.match(r.notJudged || '', /bot wall/);
+    assert.deepEqual(reasons(r), []);
+    const e = evaluate(r, null);
+    assert.equal(e.checked.find(c => c.check === 'broken_page').result, "couldn't tell");
+  });
+
+  test('a host waking a sleeping app (503 "waking up") is slow, not broken_page', async () => {
+    const r = await run('/asleep', 'asleep');
+    assert.match(r.asleep || '', /waking up/i);
+    assert.deepEqual(reasons(r), ['slow']);
+    assert.match(findings(r, null)[0].say, /waking up/i);
+  });
+
+  test('"Skip the login and explore the demo" is a way in, so NOT locked', async () => {
+    const r = await run('/signin-skip.html', 'signin-skip');
+    assert.equal(r.door.locked, false, JSON.stringify(r.door));
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('an SVG link is read by its real address, not as a dead "[object SVGAnimatedString]"', async () => {
+    const r = await run('/svglink.html', 'svglink');
+    assert.deepEqual(r.links.dead, []);
+    assert.ok(!JSON.stringify(r.links).includes('object'), JSON.stringify(r.links));
+  });
+
+  test('links to a host that answers 404 but draws the page in the browser are couldn\'t tell', async () => {
+    const r = await run('/spa-links.html', 'spa-links');
+    assert.deepEqual(r.links.dead, [], JSON.stringify(r.links));
+    assert.equal(r.links.unsure, 3);
+    assert.deepEqual(reasons(r), []);
+  });
+
+  test('link checks send browser-like headers, so a bot manager does not fake a 404', async () => {
+    const r = await run('/browserish-link.html', 'browserish');
+    assert.deepEqual(r.links.dead, [], JSON.stringify(r.links));
+  });
+
   test('404 link counts as dead, 403 link does not', async () => {
     const r = await run('/deadlinks.html', 'deadlinks');
     assert.equal(r.links.checked, 3, 'duplicate /missing counted once');
@@ -267,5 +306,35 @@ describe('Sprite hardening, pure parts', () => {
     assert.match(ourSideFailure('net::ERR_CERT_AUTHORITY_INVALID', { egress: true }), /certificate/);
     assert.equal(ourSideFailure('net::ERR_CERT_AUTHORITY_INVALID', { egress: false }), null, 'on the Mac a bad certificate is the site\'s');
     assert.equal(ourSideFailure('net::ERR_CONNECTION_REFUSED', { egress: true }), null);
+  });
+});
+
+describe('link and page rules, pure parts', () => {
+  test('a name our resolver cannot find is dead only if DNS says "no such name" (not on a resolver failure)', async () => {
+    const link = [{ href: 'http://no-such-host.invalid/', text: 'x' }];
+    const servfail = await checkLinks(link, { nameMissing: async () => false });
+    assert.equal(servfail.dead.length, 0);
+    assert.equal(servfail.unsure, 1);
+    const gone = await checkLinks(link, { nameMissing: async () => true });
+    assert.equal(gone.dead.length, 1);
+    assert.equal((await checkLinks(link)).dead.length, 1, 'a real NXDOMAIN, by default');
+  });
+  test('placeholder domains are never re-checked in a browser: their 404 stays dead', () => {
+    for (const h of ['example.com', 'www.example.org', 'shop.example', 'a.test', 'x.invalid:8080']) assert.equal(reservedHost(h), true, h);
+    for (const h of ['hashscan.io', 'examples.com', 'example.com.au', 'mytest.dev']) assert.equal(reservedHost(h), false, h);
+  });
+  test('bot walls and sleeping-host pages are recognised from their words', () => {
+    for (const t of ['Just a moment...', 'Attention Required! | Cloudflare', 'Performing security verification', 'Verify you are human by completing the action below.', 'Enable JavaScript and cookies to continue', 'Vercel Security Checkpoint'])
+      assert.ok(findBotWall({ title: t, text: '', words: 10 }), t);
+    assert.equal(findBotWall({ title: 'Cookie recipes', text: 'Verify you are human? A story about robots.', words: 400 }), null, 'a long real page is not a wall');
+    assert.match(findAsleep({ title: '', text: 'SERVICE WAKING UP ...', words: 8 }), /waking up/i);
+    assert.match(findAsleep({ title: '', text: 'This app has gone to sleep due to inactivity. Would you like to wake it back up?', words: 16 }), /gone to sleep/);
+    assert.equal(findAsleep({ title: '', text: 'Lofi fell asleep in the ice and is finally awake.', words: 12 }), null);
+  });
+  test('a skip, guest or explore-the-demo control opens the door even if it names the login', () => {
+    const c = [{ kind: 'input', type: 'password', label: '' }, { kind: 'button', label: 'Login' }, { kind: 'button', label: 'Skip the login and explore the demo' }];
+    assert.equal(judgeDoor(c, 0).locked, false);
+    assert.equal(judgeDoor([{ kind: 'button', label: 'Continue as guest' }, { kind: 'button', label: 'Sign in' }], 0).locked, false);
+    assert.equal(judgeDoor([{ kind: 'input', type: 'password', label: '' }, { kind: 'button', label: 'Sign in' }], 0).locked, true);
   });
 });

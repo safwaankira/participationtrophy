@@ -225,3 +225,16 @@ describe('smaller findings', () => {
     }
   });
 });
+
+describe('sleeping host', () => {
+  const asleep = { url: 'https://a.example', finalUrl: 'https://a.example/', status: 503, asleep: 'SERVICE WAKING UP ...', errors: [], couldNotTell: [], links: { checked: 0, dead: [], unsure: 0 }, door: { locked: false, evidence: [] }, meta: { settled: true }, title: 'Application loading', wordsFirstScreen: 20, firstContentMs: 900 };
+  test('a "waking up" page is slow, never broken_page, and the app counts as live', () => {
+    const repo = { ok: true, commits: { count: 40, hours: 300, days: 9 }, claims: [], demoCandidates: [], liveChecked: true, liveLink: null };
+    const e = evaluate(asleep, repo);
+    assert.deepEqual(e.findings.map(f => f.reason), ['slow']);
+    assert.equal(e.findings[0].evidence.asleep, 'SERVICE WAKING UP ...');
+    assert.equal(e.checked.find(c => c.check === 'no_preview').result, "couldn't tell");
+    assert.equal(e.checked.find(c => c.check === 'no_live_page').result, 'passed');
+    for (const v of [0, 1]) assert.ok(!/undefined/.test(template('slow', e.findings[0].evidence, v).clerk));
+  });
+});

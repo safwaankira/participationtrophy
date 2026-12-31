@@ -92,16 +92,34 @@ function stripUrls(line) {
 const CODE_HOST = /(^|\.)(github\.com|githubusercontent\.com|gitlab\.com|bitbucket\.org)$/i;
 const isProofHost = h => !!h && !VIDEO_HOST.test(h) && (CODE_HOST.test(h) || !NOT_DEMO_HOST.test(h));
 
-export function isClaimLine(line) {
-  const s = stripUrls(line);
-  if (CLAIM_RES.some(r => r.test(s))) return true;
-  for (const m of s.matchAll(FRACTION)) {
+// A percentage or fraction is a claim only when the line (or its table header) reports a result:
+// settings, thresholds, ranges, weights and versions ("within 2%", "0–100 %", "Windows 10/11") are not.
+const RESULT_WORDS = /\b(?:faster|slower|quicker|cheaper|fewer|better|worse|reduc\w*|improv\w*|increas\w*|decreas\w*|boost\w*|sav(?:e|es|ed|ing|ings)|cuts?|accura\w*|precision|recall|auroc|auc|f1|success(?:ful)?|hit[- ]rate|win rate|uptime|outperform\w*|caught|miss(?:es|ed)?|correct(?:ly)?|showed|shows that|found that|benchmark\w*)\b/i;
+const PEOPLE_AFTER = /(?:%|\d\s?\/\s?\d+)\s+(?:of\s+)?(?:all\s+|the\s+|our\s+)?(?:users|people|customers|patients|developers|teams|companies|respondents|participants|students|visitors)\b/i;
+
+// A number given as a bound or a target ("within 2%", "less than 1.5%", "the 80% target") is a rule, not a result.
+const BOUND = /(?:at least|at most|up to|within|below|above|under|over|more than|less than|min(?:imum)?|max(?:imum)?|[<>≤≥])\s*[~≈]?\d[\d.,]*\s?%|\d[\d.,]*\s?%\s+(?:target|threshold|limit|cap|goal|cut-?off)\b/gi;
+
+/** A line is a claim if one of its sentences holds a result number and a result word. */
+export function isClaimLine(line, context = '') {
+  const parts = stripUrls(line).split(/(?<=[.!?;])\s+(?=[A-Z*_(\["'`])/);
+  return parts.some(p => isClaimSentence(p.replace(BOUND, ' '), context));
+}
+
+function isClaimSentence(s, context) {
+  if (CLAIM_RES.slice(1).some(r => r.test(s))) return true; // "3x faster" carries its own comparison
+  let numeric = CLAIM_RES[0].test(s);
+  for (const m of numeric ? [] : s.matchAll(FRACTION)) {
     const a = +m[1], b = +m[2];
     const dateLike = ((b <= 12 && a <= 31) || (a <= 12 && b <= 31)) && /\b(19|20)\d\d\b/.test(s); // 25/12 or 12/25 next to a year
-    if (b >= 2 && a <= b && !(a === 24 && b === 7) && !dateLike) return true;
+    if (b >= 2 && a <= b && !(a === 24 && b === 7) && !dateLike) { numeric = true; break; }
   }
-  return false;
+  if (!numeric) return false;
+  return RESULT_WORDS.test(s) || PEOPLE_AFTER.test(s) || (!!context && RESULT_WORDS.test(stripUrls(context)));
 }
+
+const TABLE_ROW = /^\s*\|/;
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
 /** Claims with whether a link or an existing proof path sits within 3 lines. */
 export function findClaims(md, treePaths = null) {
@@ -123,9 +141,14 @@ export function findClaims(md, treePaths = null) {
     }
     return null;
   };
+  let header = '';
   lines.forEach((line, i) => {
     if (/^\s*(```|~~~)/.test(line)) { fence = !fence; return; }
-    if (fence || !isClaimLine(line)) return;
+    if (fence) return;
+    if (!TABLE_ROW.test(line)) header = '';
+    else if (TABLE_RULE.test(lines[i + 1] || '')) { header = line; return; } // a table header is not a claim
+    else if (TABLE_RULE.test(line)) return;
+    if (!isClaimLine(line, header)) return;
     const s = support(i);
     claims.push({ line: line.trim().replace(/\s+/g, ' ').slice(0, 200), lineNo: i + 1, supported: !!s, by: s ? s.by : null, ...(s && s.path ? { path: s.path } : {}) });
   });

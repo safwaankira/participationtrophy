@@ -3,13 +3,14 @@
 const FAKE = '(?:fictional|fictitious|synthetic|sample|dummy|mock(?:ed)?|fake|placeholder|simulated|made[- ]up|seeded|generated|invented|test)';
 const SUBJECT = '(?:data(?:set)?s?|users?|customers?|accounts?|profiles?|names?|people|persons|transactions?|records|reviews?|testimonials?|listings?|orders?|patients?|entries|companies|characters|wallets?|members?|players?|numbers|figures|results)';
 const SUBJECT_BEFORE = '(?:data(?:set)?s?|users?|customers?|accounts?|profiles?|names?|people|transactions?|records|reviews?|testimonials?|listings?|orders?|patients?|companies|characters|wallets?|members?|players?|numbers|figures|results|everything|all of (?:this|it))';
-const STATE = '(?:fictional|fictitious|synthetic|fake|simulated|made[- ]up|not real|invented|sample(?: data)?|placeholders?|illustrative|mock(?:ed)?|generated|for illustration(?: only)?|for demo(?:nstration)? purposes(?: only)?|demo[- ]only)';
+const STATE = '(?:fictional|fictitious|synthetic|fake|simulated|made[- ]up|not real|invented|sample(?: data)?|placeholders?|illustrative|mock(?:ed)?|for illustration(?: only)?|for demo(?:nstration)? purposes(?: only)?|demo[- ]only)';
 
 const PATTERNS = [
   // "synthetic patient data", "fake users", "sample customer records"
-  new RegExp(`\\b${FAKE}\\s+(?:[a-z-]+\\s+)?${SUBJECT}\\b`, 'i'),
+  new RegExp(`\\b(?<!(?:non|not|un)[- ])${FAKE}\\s+(?:[a-z-]+\\s+)?${SUBJECT}\\b`, 'i'),
   // "demo data", "demo users" (only when directly adjacent)
-  new RegExp(`\\bdemo\\s+${SUBJECT}\\b`, 'i'),
+  // (a "demo account" or "demo wallet" is a way to try it, not a claim about who uses it)
+  new RegExp(`\\bdemo\\s+(?!accounts?\\b|wallets?\\b)${SUBJECT}\\b`, 'i'),
   // "all users shown here are fictional", "the data is simulated"
   new RegExp(`\\b${SUBJECT_BEFORE}\\b[^.!?\\n]{0,50}?\\b(?:are|is|were|was|remain)\\s+(?:all\\s+|entirely\\s+|purely\\s+|completely\\s+|currently\\s+)?${STATE}`, 'i'),
   /\bdemo[- ]only\b/i,
@@ -31,6 +32,11 @@ export function sentences(text) {
     .filter(Boolean);
 }
 
+// A product that finds fakes ("identify fake profiles") is not saying its own users are fake.
+const DETECTS = /\b(?:identif\w*|detect\w*|flag\w*|spot\w*|catch\w*|uncover\w*|expos\w*|prevent\w*|block\w*|fight\w*|combat\w*|screen\w* for|warn\w* (?:about|of)|guard\w* against|protect\w* against|filter\w* out)\b/i;
+// A repo layout row ("| `data/` | Sample data |") describes a folder, not the users.
+const FOLDER_ROW = /^\|?\s*-?\s*`[^`]*\/`/;
+
 /** Returns {quote, sentence} for the first sentence that says the data or users are not real, or null. */
 export function findMadeUp(text, max = 160) {
   for (const s of sentences(text)) {
@@ -38,6 +44,7 @@ export function findMadeUp(text, max = 160) {
       const m = re.exec(s);
       if (!m) continue;
       if (IGNORE_IF_ONLY.some(r => r.test(m[0])) && !/\b(?:shown|here|this (?:app|demo|page|site)|on this)\b/i.test(s)) continue;
+      if (DETECTS.test(s.slice(0, m.index)) || FOLDER_ROW.test(s)) continue;
       return { quote: clip(s, m.index, m[0].length, max), match: m[0] };
     }
   }

@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import net from 'node:net';
+import dns from 'node:dns/promises';
 import os from 'node:os';
 import tls from 'node:tls';
 import path from 'node:path';
@@ -181,7 +182,9 @@ const PAGE_SCRIPT = `(() => {
   function links(max) {
     const seen = new Set(), out = [];
     for (const a of document.querySelectorAll('a[href]')) {
-      let u; try { u = new URL(a.href, location.href); } catch { continue; }
+      // An SVG <a> has an SVGAnimatedString href, not a string.
+      const raw = typeof a.href === 'string' ? a.href : ((a.href && a.href.baseVal) || a.getAttribute('href') || '');
+      let u; try { u = new URL(raw, location.href); } catch { continue; }
       if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
       u.hash = '';
       if (seen.has(u.href)) continue;
@@ -232,6 +235,8 @@ const PAGE_SCRIPT = `(() => {
 })();`;
 
 const LOCK_WORDS = /\b(sign[ -]?in|log[ -]?in|login|sign[ -]?up|connect(?: your)? wallet|request (?:an? )?(?:invite|access)|get early access|join (?:the )?(?:wait ?list|beta)|waitlist|wait list|enter password|authenticate|members only|invite only)\b/i;
+// A control that names the login only to skip it is a way in.
+const SKIP_WORDS = /\b(skip (?:the )?(?:log[ -]?in|sign[ -]?in|sign[ -]?up|registration)|continue as (?:a )?guest|without (?:an )?account|explore the demo)\b/i;
 const OPEN_WORDS = /\b(demo|try|start|play|example|examples|watch|explore|preview|guest|sample|browse|open app|launch app|get started|see it|view)\b/i;
 
 /** Decide locked_door from the first-screen controls. Pure, exported for tests. */
@@ -246,7 +251,7 @@ export function judgeDoor(controls, contentWords) {
   }
   const ways = [];
   for (const c of controls) {
-    if (c.kind !== 'input' && OPEN_WORDS.test(c.label) && !LOCK_WORDS.test(c.label)) ways.push(c.label);
+    if (c.kind !== 'input' && ((OPEN_WORDS.test(c.label) && !LOCK_WORDS.test(c.label)) || SKIP_WORDS.test(c.label))) ways.push(c.label);
     if (c.kind === 'input' && /^(text|search|url|)$/.test(c.type) && c.type !== 'hidden' && !c.formHasPassword &&
         !/e-?mail|user|login|phone|password|name/i.test(`${c.label} ${c.name} ${c.autocomplete}`)) ways.push(`text input "${c.label || c.name}"`);
   }
@@ -257,6 +262,37 @@ export function judgeDoor(controls, contentWords) {
 
 const uniq = a => [...new Set(a)];
 
+// Bot walls, browser checks and cookie/JS interstitials are not the project's fault: couldn't tell.
+const BOT_WALL = /just a moment\.{0,3}|attention required|performing security verification|verify(?:ing)? (?:that )?you are (?:a )?human|checking (?:if the site connection is secure|your browser)|enable javascript and cookies to continue|security checkpoint|sorry, you have been blocked|ddos protection by|please complete the security check|are you a robot|press (?:&|and) hold to confirm|access denied[\s\S]{0,80}reference #/i;
+// A free host waking a sleeping app shows its own page first. The app exists; the judge waits.
+const ASLEEP = /service waking up|(?:app|application|service|space|server) is (?:waking|starting|spinning) up|has gone to sleep due to inactivity|this (?:app|space) is (?:sleeping|paused due to inactivity)/i;
+const quoteLine = (text, m) => { const s = text.lastIndexOf('\n', m.index) + 1; const e = text.indexOf('\n', m.index); return text.slice(s, e < 0 ? undefined : e).replace(/\s+/g, ' ').trim().slice(0, 120); };
+
+/** {title, text, words} of a first screen: the bot-wall line it shows, or null. Only short pages can be walls. */
+export function findBotWall({ title = '', text = '', words = 0 } = {}) {
+  if (words > 150) return null;
+  const all = `${title}\n${text}`;
+  const m = BOT_WALL.exec(all);
+  return m ? quoteLine(all, m) : null;
+}
+
+/** {title, text, words}: the sleeping-host line it shows, or null. */
+export function findAsleep({ title = '', text = '', words = 0 } = {}) {
+  if (words > 80) return null;
+  const all = `${title}\n${text}`;
+  const m = ASLEEP.exec(all);
+  return m ? quoteLine(all, m) : null;
+}
+
+// Link checks look like a browser's request, so bot managers do not send them to an error page.
+const LINK_HEADERS = { accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8', 'accept-language': 'en-US,en;q=0.9', 'upgrade-insecure-requests': '1' };
+
+/** True only if direct DNS queries say the name does not exist. A resolver failure (SERVFAIL, timeout) is not that. */
+async function dnsSaysMissing(host) {
+  const tries = await Promise.allSettled([dns.resolve4(host), dns.resolve6(host)]);
+  return tries.every(t => t.status === 'rejected' && /^(ENOTFOUND|ENODATA)$/.test(t.reason && t.reason.code));
+}
+
 /** Classify one link answer. dead | ok | unsure */
 export function classifyLink(r) {
   if (r.status === 404 || r.status === 410) return 'dead';
@@ -265,17 +301,21 @@ export function classifyLink(r) {
   return 'unsure';
 }
 
-export async function checkLinks(list, { allowLocal = false, deadline = Infinity, timeoutMs = LIMITS.linkTimeoutMs, concurrency = LIMITS.linkConcurrency } = {}) {
+export async function checkLinks(list, { allowLocal = false, deadline = Infinity, timeoutMs = LIMITS.linkTimeoutMs, concurrency = LIMITS.linkConcurrency, nameMissing = dnsSaysMissing } = {}) {
   const dead = [], unsure = [], ok = [];
   let i = 0;
   async function one(link) {
     const left = () => deadline - Date.now();
     if (left() < 500) return { ...link, verdict: 'unsure', why: 'out of time' };
-    let r = await safeRequest(link.href, { method: 'HEAD', timeoutMs: Math.min(timeoutMs, left()), allowLocal });
+    let r = await safeRequest(link.href, { method: 'HEAD', timeoutMs: Math.min(timeoutMs, left()), allowLocal, headers: LINK_HEADERS });
     if (!(r.status !== null && r.status < 400) && r.code !== 'ENOTFOUND' && r.code !== 'REFUSED' && left() > 500) {
-      r = await safeRequest(link.href, { method: 'GET', timeoutMs: Math.min(timeoutMs, left()), allowLocal });
+      r = await safeRequest(link.href, { method: 'GET', timeoutMs: Math.min(timeoutMs, left()), allowLocal, headers: LINK_HEADERS });
     }
-    const v = r.code === 'REFUSED' ? 'unsure' : classifyLink(r);
+    let v = r.code === 'REFUSED' ? 'unsure' : classifyLink(r);
+    if (v === 'dead' && r.code === 'ENOTFOUND') {
+      let host = ''; try { host = new URL(link.href).hostname; } catch {}
+      if (!host || !(await nameMissing(host).catch(() => false))) v = 'unsure';
+    }
     return { ...link, verdict: v, status: r.status ?? r.code ?? r.error, why: r.error };
   }
   async function worker() {
@@ -289,6 +329,40 @@ export async function checkLinks(list, { allowLocal = false, deadline = Infinity
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker));
   return { checked: list.length, dead, unsure: unsure.length, unsureList: unsure };
+}
+
+const NOT_FOUND = /\b(?:404|not found|doesn['’]t exist|does not exist|no longer (?:exists|available)|could not be found|can['’]t be found|cannot be found|no such|been removed|page you)\b/i;
+
+/** Reserved documentation domains (example.com, .example, .test, .invalid) are placeholders: a 404 there is always dead. */
+export const reservedHost = h => /(^|\.)(example\.(com|net|org)|example|test|invalid)$/i.test(String(h).replace(/:\d+$/, ''));
+
+/**
+ * Some hosts (one-page apps) answer 404 to every direct request and then draw the page in the
+ * browser. For each host with 404 links (max 3), load one in a fresh context: if it draws 20+ words
+ * with no "not found" (or a bot wall), that host's status codes can't tell, so its 404s are unsure.
+ */
+async function hostsThatDraw(browser, L, allowLocal, dead, deadline) {
+  const first = new Map();
+  for (const d of dead) { if (d.status !== 404) continue; try { const h = new URL(d.href).host; if (!reservedHost(h) && !first.has(h)) first.set(h, d.href); } catch {} }
+  const draws = new Set();
+  for (const [host, href] of [...first].slice(0, 3)) {
+    if (deadline - Date.now() < 5000) break;
+    const st = await openContext(browser, L, allowLocal);
+    try {
+      const ns = Date.now();
+      const nav = await navigate(st, href, { ...L, responseMs: 5000 }, ns, Math.min(deadline - 1500, ns + 5000));
+      if (nav.fail) continue;
+      let text = '';
+      while (Date.now() - ns < 4500 && Date.now() < deadline - 1500) {
+        text = (await evalT(st.page, () => `${document.title}\n${(document.body && document.body.innerText) || ''}`, null, 1000)) || '';
+        if ((text.match(/[\p{L}\p{N}]+/gu) || []).length >= 25) break;
+        await sleep(200);
+      }
+      const words = (text.match(/[\p{L}\p{N}]+/gu) || []).length;
+      if (findBotWall({ text, words }) || (words >= 20 && !NOT_FOUND.test(text))) draws.add(host);
+    } finally { await st.context.close().catch(() => {}); }
+  }
+  return draws;
 }
 
 /** Read the first-content state; a settled small page counts from its first visible moment. */
@@ -425,7 +499,7 @@ export async function visit(input, opts = {}) {
     firstContentMs: null, firstContentRuns: [], firstContent: null, wordsFirstScreen: null, emptyAt10s: null,
     door: { locked: false, evidence: [], waysIn: [] },
     links: { checked: 0, dead: [], unsure: 0 },
-    madeUp: null, phone: null, meta: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null, notJudged: null,
+    madeUp: null, phone: null, meta: null, text: '', shots: [], timings: {}, errors: [], couldNotTell: [], refused: null, notJudged: null, asleep: null,
   };
   const notJudged = why => { result.notJudged = why; result.couldNotTell.push(`not judged: ${why}`); };
 
@@ -524,6 +598,13 @@ export async function visit(input, opts = {}) {
       result.couldNotTell.push('could not read the first screen');
     }
     result.ok = result.status !== null && result.status < 400 && !result.emptyAt10s;
+    if (snap) {
+      const seen = { title: snap.title || '', text: snap.text || '', words: snap.m.words };
+      const wall = findBotWall(seen);
+      if (wall) { result.ok = false; notJudged(`bot wall: "${wall}"`); step('bot_wall', false, { why: wall }); return; }
+      const asleep = findAsleep(seen);
+      if (asleep) { result.ok = false; result.asleep = asleep; result.couldNotTell.push(`the host was waking a sleeping app: "${asleep}"`); step('asleep', false, { why: asleep }); return; }
+    }
 
     // 6. Slow on the first load? Load once more in a fresh context in the same warm browser.
     //    The faster of the two counts, so a cold start alone is not a finding.
@@ -547,6 +628,18 @@ export async function visit(input, opts = {}) {
     // 7. Links (node side, pinned DNS) in parallel with the phone shot.
     const linkList = snap ? snap.links : [];
     const linksP = checkLinks(linkList, { allowLocal, deadline, timeoutMs: L.linkTimeoutMs, concurrency: L.linkConcurrency })
+      .then(async r => {
+        if (r.dead.some(d => d.status === 404)) {
+          const draws = await hostsThatDraw(browser, L, allowLocal, r.dead, deadline);
+          const moved = r.dead.filter(d => d.status === 404 && draws.has(new URL(d.href).host));
+          if (moved.length) {
+            r.dead = r.dead.filter(d => !moved.includes(d));
+            r.unsureList.push(...moved.map(d => ({ ...d, status: '404, but the page draws in a browser' })));
+            r.unsure = r.unsureList.length;
+          }
+        }
+        return r;
+      })
       .then(r => { result.links = { checked: r.checked, dead: r.dead, unsure: r.unsure }; result.linksUnsure = r.unsureList; step('links', true, { checked: r.checked, dead: r.dead.length, unsure: r.unsure }); });
     let phoneHead = null;
     const phoneP = (async () => {
