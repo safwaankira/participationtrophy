@@ -1,0 +1,60 @@
+// Text rules shared by the page judge and the repo check.
+
+const FAKE = '(?:fictional|fictitious|synthetic|sample|dummy|mock(?:ed)?|fake|placeholder|simulated|made[- ]up|seeded|generated|invented|test)';
+const SUBJECT = '(?:data(?:set)?s?|users?|customers?|accounts?|profiles?|names?|people|persons|transactions?|records|reviews?|testimonials?|listings?|orders?|patients?|entries|companies|characters|wallets?|members?|players?|numbers|figures|results)';
+const SUBJECT_BEFORE = '(?:data(?:set)?s?|users?|customers?|accounts?|profiles?|names?|people|transactions?|records|reviews?|testimonials?|listings?|orders?|patients?|companies|characters|wallets?|members?|players?|numbers|figures|results|everything|all of (?:this|it))';
+const STATE = '(?:fictional|fictitious|synthetic|fake|simulated|made[- ]up|not real|invented|sample(?: data)?|placeholders?|illustrative|mock(?:ed)?|generated|for illustration(?: only)?|for demo(?:nstration)? purposes(?: only)?|demo[- ]only)';
+
+const PATTERNS = [
+  // "synthetic patient data", "fake users", "sample customer records"
+  new RegExp(`\\b${FAKE}\\s+(?:[a-z-]+\\s+)?${SUBJECT}\\b`, 'i'),
+  // "demo data", "demo users" (only when directly adjacent)
+  new RegExp(`\\bdemo\\s+${SUBJECT}\\b`, 'i'),
+  // "all users shown here are fictional", "the data is simulated"
+  new RegExp(`\\b${SUBJECT_BEFORE}\\b[^.!?\\n]{0,50}?\\b(?:are|is|were|was|remain)\\s+(?:all\\s+|entirely\\s+|purely\\s+|completely\\s+|currently\\s+)?${STATE}`, 'i'),
+  /\bdemo[- ]only\b/i,
+  /\bfor demo(?:nstration)? purposes only\b/i,
+  /\bany resemblance to (?:real|actual) (?:persons|people|companies)/i,
+  /\bnot real (?:users|people|customers|data)\b/i,
+];
+
+// "test data" is too common in READMEs about testing; only count it in a sentence that
+// is clearly about what a visitor sees.
+const IGNORE_IF_ONLY = [/\b(?:test|generated)\s+(?:[a-z-]+\s+)?(?:data|results?|numbers)\b/i];
+
+/** Split into sentences, keeping lines apart. */
+export function sentences(text) {
+  return String(text || '')
+    .split(/\n+/)
+    .flatMap(line => line.split(/(?<=[.!?])\s+(?=[A-Z0-9"'(])/))
+    .map(s => s.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+/** Returns {quote, sentence} for the first sentence that says the data or users are not real, or null. */
+export function findMadeUp(text, max = 160) {
+  for (const s of sentences(text)) {
+    for (const re of PATTERNS) {
+      const m = re.exec(s);
+      if (!m) continue;
+      if (IGNORE_IF_ONLY.some(r => r.test(m[0])) && !/\b(?:shown|here|this (?:app|demo|page|site)|on this)\b/i.test(s)) continue;
+      return { quote: clip(s, m.index, m[0].length, max), match: m[0] };
+    }
+  }
+  return null;
+}
+
+function clip(s, at, len, max) {
+  if (s.length <= max) return s;
+  let start = Math.max(0, at - Math.floor((max - len) / 2));
+  let end = Math.min(s.length, start + max);
+  start = Math.max(0, end - max);
+  let out = s.slice(start, end);
+  if (start > 0) out = '…' + out.slice(1);
+  if (end < s.length) out = out.slice(0, -1) + '…';
+  return out;
+}
+
+export function countWords(text) {
+  return (String(text || '').match(/\S+/g) || []).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+}
