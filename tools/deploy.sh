@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Puts the cold judge template and the shop on their Sprites. Safe to run again.
+#   tools/deploy.sh            deploy both
+#   MODEL=<id> tools/deploy.sh choose the engraving model
+# Uses the saved Fly login through flyctl. Handles no token. Creates nothing on Fly except
+# checkpoints of coldjudge, and never changes URL settings: the shop stays private.
+set -euo pipefail
+
+ORG=safwaan-uddin
+JUDGE=coldjudge
+SHOP=participationtrophy
+GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.md)
+OPENROUTER_CONNECTION=-98mA56-j4STONrLPeUytg
+MODEL=${MODEL:-anthropic/claude-haiku-5.5}
+DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
+# The one header the Sprite URL proxy sets for the visitor's address. Empty until it has been
+# seen on a real request: then every visitor shares one rate-limit bucket (stricter, never looser).
+CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-}
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+stage=$(mktemp -d)
+trap 'rm -rf "$stage"' EXIT
+on() { local s=$1; shift; fly sprites exec -o "$ORG" -s "$s" --no-port-forward -- "$@"; }
+push() { fly sprites file push -o "$ORG" -s "$1" -r -p "$2" "$3" >/dev/null; }
+say() { printf '== %s\n' "$*" >&2; }
+
+# ---------- a. the judge template ----------
+mkdir -p "$stage/judge"
+cp "$root"/judge/{visit.mjs,urlcheck.mjs,textcheck.mjs,package.json,run.sh} "$stage/judge/"
+hash=$(cd "$stage/judge" && shasum -a 256 visit.mjs urlcheck.mjs textcheck.mjs package.json run.sh | shasum -a 256 | cut -c1-16)
+recorded=$(on "$JUDGE" sh -c 'cat /home/sprite/.judge-deployed 2>/dev/null || true')
+ckpts=$(fly sprites checkpoint list -o "$ORG" -s "$JUDGE" --json)
+CKPT=""
+if [ "${recorded%% *}" = "$hash" ] && printf '%s' "$ckpts" | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8"));process.exit(l.some(c=>c.id===process.argv[1])?0:1)' "${recorded#* }"; then
+  CKPT=${recorded#* }
+  say "judge unchanged, keeping checkpoint $CKPT"
+else
+  say "copying the judge to $JUDGE"
+  on "$JUDGE" sudo -n rm -rf /tmp/judge-new
+  push "$JUDGE" "$stage/judge/" /tmp/judge-new/
+  on "$JUDGE" sh -c 'set -e; sudo -n chown -R sprite:sprite /tmp/judge-new; chmod 755 /tmp/judge-new/run.sh
+    cp /tmp/judge-new/* /home/sprite/judge/; rm -rf /tmp/judge-new
+    cd /home/sprite/judge; test "$(node -p "require(\"playwright/package.json\").version")" = "$(node -p "require(\"./package.json\").dependencies.playwright")"
+    command -v certutil >/dev/null'
+  say "one real visit inside $JUDGE"
+  out=$(on "$JUDGE" /home/sprite/judge/run.sh https://example.com)
+  printf '%s' "$out" | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8").trim().split("\n").at(-1));
+    if(r.status!==200||!(r.shots||[]).length){console.error("visit check failed:",JSON.stringify({status:r.status,errors:r.errors}));process.exit(1)}
+    console.error("visit check ok: status",r.status,"shots",r.shots.length)'
+  on "$JUDGE" sh -c 'test -s /tmp/visit/desktop.jpg && rm -rf /tmp/visit'
+  say "checkpointing $JUDGE"
+  fly sprites checkpoint create -o "$ORG" -s "$JUDGE" --comment "judge $hash" >/dev/null
+  CKPT=$(fly sprites checkpoint list -o "$ORG" -s "$JUDGE" --json | node -e 'const l=JSON.parse(require("fs").readFileSync(0,"utf8")).filter(c=>c.comment===process.argv[1]).sort((a,b)=>b.create_time.localeCompare(a.create_time));if(!l.length)process.exit(1);console.log(l[0].id)' "judge $hash")
+  on "$JUDGE" sh -c "printf '%s %s\n' '$hash' '$CKPT' > /home/sprite/.judge-deployed"
+  say "new checkpoint $CKPT"
+fi
+
+# ---------- b. the shop ----------
+say "checking Node on $SHOP"
+on "$SHOP" node -e 'require("node:sqlite"); if (+process.versions.node.split(".")[0] < 22) process.exit(1)'
+mkdir -p "$stage/shop/judge"
+cp -R "$root/public" "$root/src" "$root/data" "$root/package.json" "$stage/shop/"
+cp "$root"/judge/{urlcheck.mjs,textcheck.mjs} "$stage/shop/judge/"
+say "copying the shop to $SHOP"
+on "$SHOP" sudo -n rm -rf /home/sprite/shop.new
+push "$SHOP" "$stage/shop/" /home/sprite/shop.new/
+on "$SHOP" sh -c "set -e; sudo -n chown -R sprite:sprite /home/sprite/shop.new; cd /home/sprite
+  rm -rf shop.old; if [ -d shop ]; then mv shop shop.old; fi; mv shop.new shop; rm -rf shop.old
+  mkdir -p '$DATA_DIR'; chmod 700 '$DATA_DIR'"
+
+# ---------- c. the service ----------
+NODE=$(on "$SHOP" sh -lc 'command -v node')
+say "registering the http service (judge checkpoint $CKPT, model $MODEL)"
+fly sprites services register -o "$ORG" -s "$SHOP" http --port 8080 --protocol http --restart always \
+  --cwd /home/sprite/shop --description "Participation Trophy shop" \
+  -e JUDGE_DRIVER=sprites -e "JUDGE_CHECKPOINT=$CKPT" -e "DATA_DIR=$DATA_DIR" \
+  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "OPENROUTER_CONNECTION=$OPENROUTER_CONNECTION" -e "MODEL=$MODEL" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" \
+  -- "$NODE" src/server.mjs >/dev/null
+fly sprites services restart -o "$ORG" -s "$SHOP" http >/dev/null
+exposure=$(fly sprites services status -o "$ORG" -s "$SHOP" http --json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).data.exposure')
+[ "$exposure" = authenticated ] || { echo "the shop is not private (exposure: $exposure)" >&2; exit 1; }
+on "$SHOP" sh -c 'for i in $(seq 1 30); do curl -fsS localhost:8080/api/proof && exit 0; sleep 1; done; exit 1' >&2
+echo >&2
+say "deployed: judge checkpoint $CKPT, shop private ($exposure)"
