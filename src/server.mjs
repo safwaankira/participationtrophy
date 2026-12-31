@@ -6,6 +6,7 @@ import { createShop, visitorAddress, describeHeaders } from './shop.mjs';
 import { sprites, local } from './driver.mjs';
 import { githubGet, askClerk } from './connectors.mjs';
 import { nightRun } from './nightly.mjs';
+import { createMatcher } from './pinecone.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const onSprite = process.env.JUDGE_DRIVER === 'sprites';
@@ -15,7 +16,10 @@ const samplePath = path.join(root, 'data/sample.json');
 const accuracyPath = path.join(root, 'data/accuracy.json');
 // Hand-checked precision, written by the verify run. Shown only when the file exists.
 const accuracy = () => { try { return { accuracy: JSON.parse(fs.readFileSync(accuracyPath, 'utf8')) }; } catch { return {}; } };
-const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(), ask: askClerk, dataDir, flops: book });
+// Pinecone through the Sprites connector, only on the Sprite (the gateway answers nowhere else).
+const matcher = onSprite && process.env.PINECONE_CONNECTION ? createMatcher({ base: `http://sprite.internal/v1/gateway/pinecone/${process.env.PINECONE_CONNECTION}`, flops: book }) : null;
+// The model is asked only when a connector is configured, so the page can say who writes the engraving.
+const shop = createShop({ driver: onSprite ? sprites : local, github: githubGet(), ask: process.env.DEEPSEEK_CONNECTION ? askClerk : null, matcher, dataDir, flops: book });
 
 const nightKey = Buffer.from(randomBytes(24).toString('hex'));
 fs.writeFileSync(path.join(dataDir, 'night.key'), nightKey, { mode: 0o600 });

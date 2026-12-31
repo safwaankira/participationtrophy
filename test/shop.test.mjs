@@ -245,3 +245,68 @@ test('a slow finding on a sleeping host gets the wake-it fix, an ordinary slow p
   assert.equal(jb.trophy.reason, 'slow');
   assert.equal(jb.fix, FIX.slow);
 });
+
+// ---- Pinecone: closest loss, with word overlap when it has no answer ----
+const flopList = flops.flops || flops;
+function fakeMatcher(answer) {
+  const calls = [];
+  return { calls, closest: async (q, o) => { calls.push({ q, o }); return typeof answer === 'function' ? answer(o) : answer; } };
+}
+
+test('Pinecone picks the closest loss among losses with the same reason, and the proof says so', async () => {
+  const pool = flopList.filter(f => f.reason === 'too_much_to_read');
+  const plain = setup({ page: { wordsFirstScreen: 300 } });
+  const byWords = (await finish(plain.shop, (await plain.shop.inspect('https://a.example/', 'a')).body.id)).trophy.flop.id;
+  const other = pool.find(f => f.id !== byWords) || pool[0];
+  const m = fakeMatcher({ id: other.id, score: 0.8 });
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, matcher: m });
+  const j = await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(j.trophy.flop.id, other.id);
+  assert.deepEqual(m.calls[0].o, { reasons: ['too_much_to_read'] });
+  assert.match(m.calls[0].q.finding, /words/i);
+  const p = shop.proof();
+  assert.equal(p.closestLossBy, 'Pinecone');
+  assert.deepEqual(p.closestLossCounts, { pineconeAnswered: 1, fellBackToWordOverlap: 0 });
+});
+
+test('the shared pool reason is what Pinecone is asked for', async () => {
+  const m = fakeMatcher(null);
+  const { shop } = setup({ page: { title: 'Vite App', meta: { settled: true, ogImage: '/og.png' } }, matcher: m });
+  const j = await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(j.trophy.reason, 'default_title');
+  assert.deepEqual(m.calls[0].o, { reasons: ['wrong_first_impression'] });
+});
+
+test('with no answer from Pinecone word overlap decides, the proof says so, and counts survive a restart', async () => {
+  const plain = setup({ page: { wordsFirstScreen: 300 } });
+  const byWords = (await finish(plain.shop, (await plain.shop.inspect('https://a.example/', 'a')).body.id)).trophy.flop.id;
+  const { shop, dataDir } = setup({ page: { wordsFirstScreen: 300 }, matcher: fakeMatcher(null) });
+  const j = await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(j.trophy.flop.id, byWords);
+  assert.equal(shop.proof().closestLossBy, 'word overlap');
+  shop.close();
+  const again = createShop({ driver: { kind: 'fake' }, github: async () => ({ status: 404 }), dataDir, flops, matcher: fakeMatcher(null) });
+  assert.deepEqual(again.proof().closestLossCounts, { pineconeAnswered: 0, fellBackToWordOverlap: 1 });
+  again.close();
+});
+
+test('without Pinecone the proof has no Pinecone counts; a clean page never asks it', async () => {
+  const { shop } = setup({ page: { wordsFirstScreen: 300 } });
+  await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(shop.proof().closestLossCounts, null);
+  const m = fakeMatcher({ id: 'x', score: 1 });
+  const c = setup({ matcher: m });
+  await finish(c.shop, (await c.shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(m.calls.length, 0);
+});
+
+test('engravingBy is true to the state the shop is in', async () => {
+  assert.equal(setup().shop.proof().engravingBy, 'written lines');
+  let t = 1_800_000_000_000;
+  const { shop } = setup({ page: { wordsFirstScreen: 300 }, now: () => t, ask: async () => { throw Object.assign(new Error('no'), { status: 403 }); } });
+  assert.equal(shop.proof().engravingBy, 'a language model');
+  await finish(shop, (await shop.inspect('https://a.example/', 'a')).body.id);
+  assert.equal(shop.proof().engravingBy, 'written lines');
+  t += 31 * 60000;
+  assert.equal(shop.proof().engravingBy, 'a language model');
+});

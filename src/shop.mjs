@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkUrl, safeRequest } from '../judge/urlcheck.mjs';
 import { checkRepo, parseRepoUrl } from './repo.mjs';
-import { verdict } from './verdict.mjs';
+import { verdict, evaluate, FLOP_POOL } from './verdict.mjs';
 import { publicGitHub } from './connectors.mjs';
 
 export const LIMITS = { perHour: 6, perDay: 250, atOnce: 2, waiting: 6, keepMs: 24 * 36e5, spendUsd: 3, modelOffMs: 30 * 60000, modelSlowMs: 10 * 60000 };
@@ -53,7 +53,7 @@ export function describeHeaders(headers, socketAddress) {
   return { names, address };
 }
 
-export function createShop({ driver, github, ask = null, scorer, scorerName = 'word overlap', dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
+export function createShop({ driver, github, ask = null, scorer, scorerName = 'word overlap', matcher = null, dataDir, flops, limits = {}, now = Date.now, check = checkUrl }) {
   const L = { ...LIMITS, ...limits };
   const shots = path.join(dataDir, 'shots');
   fs.mkdirSync(shots, { recursive: true });
@@ -63,7 +63,8 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
     CREATE TABLE IF NOT EXISTS judges(name TEXT PRIMARY KEY, at INTEGER, hired INTEGER, fired INTEGER, total_ms INTEGER);
     CREATE TABLE IF NOT EXISTS hits(who TEXT, at INTEGER);
     CREATE TABLE IF NOT EXISTS spend(at INTEGER, usd REAL);
-    CREATE TABLE IF NOT EXISTS nights(at INTEGER PRIMARY KEY, body TEXT);`);
+    CREATE TABLE IF NOT EXISTS nights(at INTEGER PRIMARY KEY, body TEXT);
+    CREATE TABLE IF NOT EXISTS picks(at INTEGER, by TEXT);`);
   const one = (sql, ...a) => db.prepare(sql).get(...a);
   const run = (sql, ...a) => db.prepare(sql).run(...a);
   const salt = randomBytes(32); // forgotten on restart, so stored hashes can't be turned back into addresses
@@ -131,6 +132,14 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
 
       const title = (j.title || page?.title || new URL(j.url).hostname).slice(0, 60);
       const opts = { flops, scorer, title };
+      // Pinecone picks among the losses with this reason; when it has no answer, word overlap does.
+      const top = matcher ? evaluate(page, repo).findings[0] : null;
+      if (top) {
+        let hit = null;
+        try { hit = await matcher.closest({ title, text: page?.text || '', finding: top.say }, { reasons: [FLOP_POOL[top.reason] || top.reason] }); } catch { hit = null; }
+        if (hit) opts.scorer = (_, f) => (f.id === hit.id ? 1 : 0);
+        run('INSERT INTO picks VALUES(?,?)', now(), hit ? 'pinecone' : 'words');
+      }
       let v = await verdict(page, repo, opts);
       if (v.trophy && ask && spent() < L.spendUsd && now() >= modelOffUntil) {
         const done = step(j, 'Engraving');
@@ -192,11 +201,15 @@ export function createShop({ driver, github, ask = null, scorer, scorerName = 'w
     for (const r of db.prepare('SELECT name FROM judges WHERE fired=0 AND at<?').all(now() - 180000)) { try { await driver.fire(r.name); run('UPDATE judges SET fired=1 WHERE name=?', r.name); } catch { /* next sweep */ } }
   }
 
+  const lastPick = () => one('SELECT by FROM picks ORDER BY rowid DESC LIMIT 1')?.by || null;
+  const countPicks = by => one('SELECT COUNT(*) n FROM picks WHERE by=?', by).n;
   function proof() {
     const g = one('SELECT SUM(hired) hired, SUM(hired AND fired) fired FROM judges');
     const ms = db.prepare('SELECT total_ms t FROM judges WHERE total_ms IS NOT NULL AND hired=1 ORDER BY total_ms').all().map(r => r.t);
     return { judgesHired: g.hired || 0, judgesLetGo: g.fired || 0, medianVisitMs: ms.length ? ms[Math.floor(ms.length / 2)] : null, visitsTimed: ms.length,
-      modelSpendUsd: Math.round(spent() * 1e4) / 1e4, modelCapUsd: L.spendUsd, closestLossBy: scorerName, judgeRunsIn: driver.kind };
+      modelSpendUsd: Math.round(spent() * 1e4) / 1e4, modelCapUsd: L.spendUsd, closestLossBy: lastPick() === 'pinecone' ? 'Pinecone' : scorerName,
+      closestLossCounts: matcher ? { pineconeAnswered: countPicks('pinecone'), fellBackToWordOverlap: countPicks('words') } : null,
+      engravingBy: ask && spent() < L.spendUsd && now() >= modelOffUntil ? 'a language model' : 'written lines', judgeRunsIn: driver.kind };
   }
 
   for (const r of db.prepare("SELECT body FROM jobs WHERE state IN ('waiting','judging')").all()) { const j = JSON.parse(r.body); j.state = 'failed'; j.message = 'The shop restarted mid-visit. Try again.'; save(j); }

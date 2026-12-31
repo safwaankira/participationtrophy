@@ -15,6 +15,7 @@ ORG=safwaan-uddin
 JUDGE=coldjudge
 SHOP=participationtrophy
 GITHUB_CONNECTION=R5hurByTqtNkFyd1m8q8oQ     # ids, not secrets (research/spike.md)
+PINECONE_CONNECTION=NX6AdLmeQv5jKBxHhB69EQ   # id, not a secret; index loaded by tools/pinecone-load.mjs
 DEEPSEEK_CONNECTION=${DEEPSEEK_CONNECTION:-}  # empty: no model, written lines only
 DATA_DIR=/home/sprite/shopdata               # outside the code folder, survives redeploys
 # The one header the Sprite URL proxy sets for the visitor's address. fly-client-ip was seen on a
@@ -93,7 +94,7 @@ say "registering the http service (judge checkpoint $CKPT, deepseek ${DEEPSEEK_C
 fly sprites services register -o "$ORG" -s "$SHOP" http --port 8080 --protocol http --restart always \
   --cwd /home/sprite/shop --description "Participation Trophy shop" \
   -e JUDGE_DRIVER=sprites -e "JUDGE_CHECKPOINT=$CKPT" -e "DATA_DIR=$DATA_DIR" \
-  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "DEEPSEEK_CONNECTION=$DEEPSEEK_CONNECTION" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
+  -e "GITHUB_CONNECTION=$GITHUB_CONNECTION" -e "DEEPSEEK_CONNECTION=$DEEPSEEK_CONNECTION" -e "PINECONE_CONNECTION=$PINECONE_CONNECTION" -e "CLIENT_IP_HEADER=$CLIENT_IP_HEADER" -e "LOG_HEADER_NAMES=$LOG_HEADER_NAMES" \
   -- "$NODE" src/server.mjs >/dev/null
 fly sprites services restart -o "$ORG" -s "$SHOP" http >/dev/null
 exposure=$(fly sprites services status -o "$ORG" -s "$SHOP" http --json | node -p 'JSON.parse(require("fs").readFileSync(0,"utf8")).data.exposure')
