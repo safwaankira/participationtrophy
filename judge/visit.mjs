@@ -272,14 +272,23 @@ export async function checkLinks(list, { allowLocal = false, deadline = Infinity
 
 /** Read the first-content state; a settled small page counts from its first visible moment. */
 function readPt(page, settleMs) {
-  return page.evaluate(settle => {
+  return evalT(page, settle => {
     const p = window.__pt; if (!p) return null;
     if (p.first === null && p.firstAny !== null && document.readyState === 'complete' && Date.now() - p.changed >= settle &&
         (p.nc > 0 || p.words >= 5) && !/\b(loading|please wait|one moment|just a moment)\b/i.test((document.body && document.body.innerText) || '')) {
       p.first = p.firstAny; p.firstWhat = p.words + ' words, settled below the 20-word mark';
     }
     return { first: p.first, what: p.firstWhat };
-  }, settleMs).catch(() => null);
+  }, settleMs, 2000);
+}
+
+/** page.evaluate with a time limit: a page that keeps its main thread busy must not stall the judge. */
+function evalT(page, fn, arg, ms) {
+  let t;
+  return Promise.race([
+    page.evaluate(fn, arg).catch(() => null),
+    new Promise(r => { t = setTimeout(() => r(null), ms); }),
+  ]).finally(() => clearTimeout(t));
 }
 
 /** A browser context with every request checked; redirects walked by hand. */
@@ -475,13 +484,11 @@ export async function visit(input, opts = {}) {
 
     // 5. Read the first screen as it is now.
     let snap = null;
-    try {
-      snap = await page.evaluate(max => {
-        const pt = window.__pt; if (!pt) return null;
-        const m = pt.measure();
-        return { m, controls: pt.controls(), links: pt.links(max), title: document.title, text: (document.body && document.body.innerText) || '' };
-      }, L.maxLinks);
-    } catch (e) { result.errors.push(`read page: ${String(e.message).split('\n')[0].slice(0, 100)}`); }
+    snap = await evalT(page, max => {
+      const pt = window.__pt; if (!pt) return null;
+      const m = pt.measure();
+      return { m, controls: pt.controls(), links: pt.links(max), title: document.title, text: (document.body && document.body.innerText) || '' };
+    }, L.maxLinks, 5000);
     if (snap) {
       result.title = (snap.title || '').trim().slice(0, 200) || null;
       result.wordsFirstScreen = snap.m.words;
@@ -533,6 +540,7 @@ export async function visit(input, opts = {}) {
         }
         await shoot('phone.jpg', true);
       } catch (e) { result.errors.push(`phone shot: ${String(e.message).split('\n')[0].slice(0, 80)}`); }
+      if (out && !result.shots.some(f => f.endsWith('phone.jpg'))) result.couldNotTell.push('no phone screenshot: the page did not respond after the reload');
     })();
     await Promise.all([linksP, phoneP]);
     if (result.links.unsure) result.couldNotTell.push(`${result.links.unsure} of ${result.links.checked} links: couldn't tell`);

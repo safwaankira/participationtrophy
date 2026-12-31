@@ -97,6 +97,15 @@ describe('visit fixtures', { concurrency: 4 }, () => {
     assert.ok(r.blockedRequests >= 5, `blocked ${r.blockedRequests}`);
   });
 
+  test('a page that freezes on the phone reload still finishes in time, phone shot is couldn\'t tell', async () => {
+    const r = await run('/busy-reload.html', 'busy-reload');
+    assert.equal(r.ok, true);
+    assert.ok(!r.errors.some(e => /hard limit/.test(e)), JSON.stringify(r.errors));
+    assert.ok(r.timings.totalMs < 27000, `total ${r.timings.totalMs}`);
+    assert.match(r.couldNotTell.join(' '), /phone screenshot/);
+    assert.deepEqual(reasons(r), []);
+  });
+
   test('"Loading…" placeholder does not count as content: still slow', async () => {
     const r = await run('/slow-spinner.html', 'slow-spinner');
     assert.ok(r.firstContentMs > 5900, `firstContentMs ${r.firstContentMs}`);
