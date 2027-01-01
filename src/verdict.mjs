@@ -259,47 +259,47 @@ const T = {
   ],
   locked_door: [
     e => ({ award: 'FINEST LOCKED FRONT DOOR', clerk: `The only way in is ${q(e.evidence?.[0])}. Judges don't sign in. They leave.` }),
-    e => ({ award: 'MEMBERS ONLY, MEMBERS NONE', clerk: `First screen offers ${q(e.evidence?.[0])} and nothing else. Leave a demo outside the door.` }),
+    e => ({ award: 'MEMBERS ONLY, MEMBERS NONE', clerk: `First screen offers ${q(e.evidence?.[0])} and nothing else. Nobody judging will ever see past it.` }),
   ],
   slow: [
-    e => ({ award: 'LONGEST WAIT FOR A WELCOME', clerk: e.asleep ? 'It was asleep when I came. The host showed its waiting page, not the project. So will the judges.' : `${e.seconds} seconds before anything useful showed up. I timed it. So will they.` }),
-    e => ({ award: 'PATIENCE OF THE JUDGES CUP', clerk: e.asleep ? 'First thing on screen was the host waking it up. Keep it awake while the judging runs.' : `Took ${e.seconds} seconds to say hello. Most judges give it five.` }),
+    e => ({ award: 'LONGEST WAIT FOR A WELCOME', clerk: e.asleep ? 'It was asleep when the judge came. The host showed its waiting page, not the project. So will the next one.' : `${e.seconds} seconds before anything useful showed up. I timed it. So will they.` }),
+    e => ({ award: 'PATIENCE OF THE JUDGES CUP', clerk: e.asleep ? 'First thing on screen was the host waking it up. That is all a judge would have seen.' : `Took ${e.seconds} seconds to say hello. Most judges give it five.` }),
   ],
   too_much_to_read: [
     e => ({ award: 'MOST WORDS BEFORE HELLO', clerk: `${e.words} words on the first screen. Nobody reads that many before they see it work.` }),
-    e => ({ award: 'THE ESSAY NOBODY GRADED', clerk: `${e.words} words up front. Cut it to one sentence and a button.` }),
+    e => ({ award: 'THE ESSAY NOBODY GRADED', clerk: `${e.words} words up front. I skimmed. The judges won't go that far.` }),
   ],
   missing_piece: [
     e => ({ award: 'BEST LINK TO NOWHERE', clerk: `A link on the page answers ${e.status}. Somebody will click that one first.` }),
-    e => ({ award: 'MISSING PAGE MEMORIAL', clerk: `${e.count || e.dead?.length || 1} of the first ${e.checked} links lead nowhere. Fix the dead ones before a judge finds them.` }),
+    e => ({ award: 'MISSING PAGE MEMORIAL', clerk: `${e.count || e.dead?.length || 1} of the first ${e.checked} links lead nowhere. I tried each one so the judges don't have to.` }),
   ],
   no_live_page: [
     () => ({ award: "BEST APP YOU CAN'T OPEN", clerk: 'No working demo link in the README or the homepage field. A judge wants to open it, not build it.' }),
-    () => ({ award: 'DEMO AVAILABLE ON REQUEST', clerk: 'There is code and no place to try it. Put the live link at the top of the README.' }),
+    () => ({ award: 'DEMO AVAILABLE ON REQUEST', clerk: 'There is code and no place to try it. Nobody on a judging panel builds a repo to see it work.' }),
   ],
   one_day_build: [
-    e => ({ award: 'ONE NIGHT ONLY!', clerk: e.commits === 1 ? 'One commit, start to finish. File early next time and improve it in public.' : `${e.commits} commits inside ${e.hours} hours. File early next time and improve it in public.` }),
+    e => ({ award: 'ONE NIGHT ONLY!', clerk: e.commits === 1 ? 'One commit, start to finish. Brave, and very easy to spot.' : `${e.commits} commits inside ${e.hours} hours. The engraving wrote itself.` }),
     e => ({ award: 'BUILT BEFORE BREAKFAST', clerk: e.commits === 1 ? 'The whole history is one commit. Judges read that as one sitting.' : `All ${e.commits} commits in ${e.hours} hours. Judges read that as one sitting.` }),
   ],
   made_up_user: [
-    () => ({ award: 'MOST BELOVED IMAGINARY USERS', clerk: 'The page says its users are not real. Show one real person using it.' }),
-    () => ({ award: "PEOPLE'S CHOICE (NO PEOPLE)", clerk: 'It says so itself: the data is made up. One real user beats a thousand sample ones.' }),
+    () => ({ award: 'MOST BELOVED IMAGINARY USERS', clerk: 'The page says its users are not real. The judges will believe it.' }),
+    () => ({ award: "PEOPLE'S CHOICE (NO PEOPLE)", clerk: 'It says so itself: the data is made up. Honest, and the judges will take it at its word.' }),
   ],
   unproven_claim: [
-    () => ({ award: "TRUST ME, IT'S FASTER", clerk: 'A big number in the README and no test, link or data next to it. Show the working.' }),
-    () => ({ award: 'BEST NUMBER WITHOUT A SOURCE', clerk: 'The claim is bold. The proof is missing. Put the benchmark one line below it.' }),
+    () => ({ award: "TRUST ME, IT'S FASTER", clerk: 'A big number in the README and no test, link or data next to it. Judges have heard big numbers before.' }),
+    () => ({ award: 'BEST NUMBER WITHOUT A SOURCE', clerk: 'The claim is bold. The proof is missing. I have seen that pair lose before.' }),
   ],
   sideways_scroll: [
     e => ({ award: 'WIDEST PHONE SCREEN IN TOWN', clerk: `On a phone it is ${e.tooWidePx} px too wide. The judge's thumb will find that before the point of it.` }),
-    e => ({ award: 'MOST SIDEWAYS FIRST IMPRESSION', clerk: `The page is ${e.tooWidePx} px wider than the phone it opened on. Make it fit and nobody has to slide.` }),
+    e => ({ award: 'MOST SIDEWAYS FIRST IMPRESSION', clerk: `The page is ${e.tooWidePx} px wider than the phone it opened on. It wobbles sideways under every thumb.` }),
   ],
   default_title: [
     e => ({ award: 'MOST FORGETTABLE NAME TAG', clerk: e.title ? `The tab still says "${e.title}". In a row of open tabs, that one is nobody's.` : 'The tab has no name at all. In a row of open tabs, that one is nobody\'s.' }),
-    e => ({ award: 'NAMELESS ENTRY OF THE YEAR', clerk: e.title ? `The tab reads "${e.title}", as it came out of the box. Give it the project's name.` : 'The tab is blank. Give it the project\'s name before a judge loses it.' }),
+    e => ({ award: 'NAMELESS ENTRY OF THE YEAR', clerk: e.title ? `The tab reads "${e.title}", as it came out of the box. It will get lost among the others.` : 'The tab is blank. A judge with ten tabs open will lose this one first.' }),
   ],
   no_preview: [
     () => ({ award: 'INVISIBLE WHEN SHARED', clerk: 'No og:image or twitter:image tag. Paste the link in a chat and it arrives as a bare line of text.' }),
-    () => ({ award: 'BEST BLANK LINK PREVIEW', clerk: 'Shared anywhere, this link shows no picture. One og:image tag fixes that.' }),
+    () => ({ award: 'BEST BLANK LINK PREVIEW', clerk: 'Shared anywhere, this link shows no picture. It will scroll past unnoticed.' }),
   ],
 };
 const GENERIC = [

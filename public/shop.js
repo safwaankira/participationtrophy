@@ -26,10 +26,11 @@ function fillShelf() {
     b.onclick = () => pick(f.id, true);
     return el('li', {}, b);
   }));
-  const prev = $('.nudge.prev'), next = $('.nudge.next');
+  const prev = $('.nudge.prev'), next = $('.nudge.next'), shelf = $('.shelf');
   const sync = () => {
     prev.disabled = row.scrollLeft < 8;
     next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 8;
+    shelf.classList.toggle('more-left', !prev.disabled); shelf.classList.toggle('more-right', !next.disabled);
   };
   const go = d => row.scrollBy({ left: d * row.clientWidth * .8, behavior: calm ? 'auto' : 'smooth' });
   prev.onclick = () => go(-1); next.onclick = () => go(1);
@@ -77,6 +78,9 @@ function press(id) {
 function pick(id, byHand) {
   const f = flops.find(x => x.id === id);
   if (!f) return;
+  // A finished result on show goes back to the form, so its slip never sits beside another trophy.
+  // A judging run that is still going keeps its slip.
+  if (byHand && !$('#slipwrap').hidden && !$('#again').hidden) backToPad('');
   press(id);
   const stage = $('#stage');
   stage.removeAttribute('data-result');
@@ -102,7 +106,7 @@ function showSlip(url, recorded) {
   const wait = hero('blank', '', 'You?', true); wait.classList.add('waiting');
   $('#stage').replaceChildren(wait, el('div', { className: 'story' },
     el('p', { className: 'plate', textContent: 'Your judge is on its way' }),
-    el('p', { className: 'said', textContent: recorded ? `This visit was recorded on ${niceDate(recorded)}. A brand new computer opened the page, made up its mind and was destroyed.` : 'A brand new computer is opening your project right now. It has never seen it before, and it will be destroyed when it has made up its mind.' }),
+    el('p', { className: 'said', textContent: recorded ? `This visit was recorded on ${niceDate(recorded)}. A fresh Fly Sprite opened the page, made up its mind and was destroyed.` : 'A fresh Fly Sprite is opening your project right now. It has never seen it before, and it gets destroyed when it has made up its mind.' }),
     recorded ? null : el('p', { className: 'fix', textContent: 'This usually takes about ten seconds.' })));
 }
 function backToPad(note) {
@@ -191,7 +195,7 @@ async function judge(raw) {
     if (mine !== token) return;
     if (r) {
       drawSlip(r.steps || [], r.state !== 'done');
-      if (r.state === 'done') return showResult(r);
+      if (r.state === 'done') { showResult(r); return refreshProof(); }
       if (r.state === 'failed') return backToPad(r.message);
     }
     await new Promise(k => setTimeout(k, 500));
@@ -235,22 +239,30 @@ fillShelf();
 pick('mutant', false);
 
 const fact = (n, label) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: n }));
-const p = shop.proof;
-if (p && p.judgesHired) $('#proof').append(fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : []));
-// Who writes the engraving right now, as the shop reports it.
-if (p && p.engravingBy === 'a language model') $('#engraving').textContent = 'Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.';
-else if (p && p.engravingBy === "a language model, clerk's line only") $('#engraving').textContent = "Code decides what went wrong and picks the closest loss. A language model writes only the clerk's one line. Numbers, names and links that aren't in the finding get it thrown out.";
-// Accuracy as checked by an AI reviewer, counted from data/accuracy.json, never typed in.
-const acc = shop.accuracy;
-if (acc && acc.demos && acc.findings) {
-  const all = Object.values(acc.findings);
-  const sum = k => all.reduce((n, f) => n + (f[k] || 0), 0);
-  const checked = sum('checked');
-  if (checked) $('#proof').after(el('p', { className: 'checked', textContent: `Checked on ${acc.demos} strangers' projects by an AI reviewer that opened every screenshot: ${checked} findings, ${sum('true')} right, ${sum('arguable')} arguable, ${sum('false')} wrong.` }));
+function drawProof(p, acc) {
+  $('#proof').replaceChildren(...(p && p.judgesHired ? [fact(p.judgesHired, 'judges hired'), fact(p.judgesLetGo, 'judges destroyed after'), ...(p.medianVisitMs ? [fact(secs(p.medianVisitMs), 'typical visit')] : [])] : []));
+  // Who writes the engraving right now, as the shop reports it.
+  if (p && p.engravingBy === 'a language model') $('#engraving').textContent = 'Code decides what went wrong. A language model only writes the engraving, and anything it makes up is thrown out.';
+  else if (p && p.engravingBy === "a language model, clerk's line only") $('#engraving').textContent = "Code decides what went wrong and picks the closest loss. A language model writes only the clerk's one line. Numbers, names and links that aren't in the finding get it thrown out.";
+  else $('#engraving').textContent = 'Code decides what went wrong and picks the closest loss. No language model has a say.';
+  // Accuracy as checked by an AI reviewer, counted from data/accuracy.json, never typed in.
+  document.querySelector('.checked')?.remove();
+  if (acc && acc.demos && acc.findings) {
+    const all = Object.values(acc.findings);
+    const sum = k => all.reduce((n, f) => n + (f[k] || 0), 0);
+    const checked = sum('checked');
+    if (checked) $('#proof').after(el('p', { className: 'checked', textContent: `Checked on ${acc.demos} strangers' projects by the same AI that wrote the rules, so not a blind test: ${checked} findings, ${sum('true')} right, ${sum('arguable')} arguable, ${sum('false')} wrong.` }));
+  }
+}
+drawProof(shop.proof, shop.accuracy);
+// After a live result the counts have moved: fetch them again so the footer is not stale.
+async function refreshProof() {
+  try { const c = await (await fetch('/api/cabinet')).json(); drawProof(c.proof, c.accuracy); } catch { /* the old numbers stay */ }
 }
 if (shop.night) {
   $('#night').hidden = false;
-  $('#nightline').textContent = shop.night.line;
+  const NOT_CODE = 'It opens the live pages only, not the code.';
+  $('#nightline').textContent = shop.night.line.includes(NOT_CODE) ? shop.night.line : shop.night.line.replace(/Nothing to engrave\.(?=( |$))/, `Nothing to engrave. ${NOT_CODE}`);
   const word = { fixed: 'Fixed since the last round.', new: 'New since the last round.', changed: 'Different from the last round.', same: 'Same as the last round.' };
   $('#nightlist').append(...shop.night.visits.map(v => el('li', {}, el('a', { href: v.url, textContent: v.name, target: '_blank', rel: 'noopener' }),
     ` ${v.say || 'Nothing to engrave.'} ${word[v.change] || ''}`)));

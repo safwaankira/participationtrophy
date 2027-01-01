@@ -83,6 +83,13 @@ a{color:inherit;font-weight:650;text-underline-offset:4px}
 .nudge::before{content:"";width:11px;height:11px;border:solid #fff;border-width:3px 3px 0 0;transform:translateX(-2px) rotate(45deg)}
 .nudge.prev{left:16px}.nudge.prev::before{transform:translateX(2px) rotate(-135deg)}.nudge.next{right:16px}
 .nudge[disabled]{display:none}
+/* desktop: a fade in the shelf's own colour behind each arrow, so no trophy or label shows half-cut under it */
+@media (min-width:821px){
+.shelf::before,.shelf::after{content:"";position:absolute;top:0;bottom:0;width:96px;z-index:1;pointer-events:none;display:none}
+.shelf::before{left:0;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--field),#000 16%) 30%)}
+.shelf::after{right:0;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--field),#000 16%) 30%)}
+.shelf.more-left::before,.shelf.more-right::after{display:block}
+}
 
 /* below */
 .back{background:var(--ink);color:#fff;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:40px 90px;padding:72px 44px 84px}

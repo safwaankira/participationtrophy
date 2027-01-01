@@ -14,7 +14,7 @@ export async function nightRun(shop, listPath) {
   }
   const flagged = visits.filter(v => v.reason && v.reason !== 'unknown');
   const unknown = visits.filter(v => v.reason === 'unknown').length;
-  const line = `Visited ${visits.length} of my own projects. ${flagged.length === 0 ? 'Nothing to engrave.' : `${flagged.length} ${flagged.length === 1 ? 'is' : 'are'} heading for a trophy: ${flagged.map(v => v.name).join(', ')}.`}${unknown ? ` ${unknown} could not be judged.` : ''}`;
+  const line = `Visited ${visits.length} of my own projects. ${flagged.length === 0 ? 'Nothing to engrave. It opens the live pages only, not the code.' : `${flagged.length} ${flagged.length === 1 ? 'is' : 'are'} heading for a trophy: ${flagged.map(v => v.name).join(', ')}.`}${unknown ? ` ${unknown} could not be judged.` : ''}`;
   const note = { line, visits };
   shop.addNight(note);
   return note;

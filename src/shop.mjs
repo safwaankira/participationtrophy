@@ -87,10 +87,10 @@ export function createShop({ driver, github, ask = null, engrave = 'both', score
     run('INSERT INTO judges VALUES(?,?,?,?,?)', name, t0, 0, 0, null);
     let page;
     try {
-      let done = step(j, 'Hiring a fresh judge');
+      let done = step(j, 'Starting a fresh judge Sprite');
       await driver.hire(name);
       run('UPDATE judges SET hired=1 WHERE name=?', name);
-      done('Hired a fresh judge');
+      done('Started a fresh judge Sprite');
       done = step(j, 'Judge is looking at the page');
       page = await driver.visit(name, url);
       done('Judge looked at the page');
@@ -109,7 +109,7 @@ export function createShop({ driver, github, ask = null, engrave = 'both', score
       let gone = false;
       for (let i = 0; i < 3 && !gone; i++) { try { await driver.fire(name); gone = true; } catch { await new Promise(r => setTimeout(r, 400 * (i + 1))); } }
       if (gone) run('UPDATE judges SET fired=1,total_ms=? WHERE name=?', now() - t0, name);
-      done(gone ? 'Let the judge go' : 'The judge would not leave (retrying later)');
+      done(gone ? 'Destroyed the judge Sprite' : 'The judge Sprite is still there (retrying later)');
     }
     return page;
   }

@@ -31,6 +31,7 @@ test('a wordy page gets the matching trophy, the fix and two photos', async () =
   assert.equal(j.fix, FIX.too_much_to_read);
   assert.equal(j.shots.length, 2);
   assert.ok(j.steps.every(s => Number.isFinite(s.ms)));
+  assert.ok(j.steps.some(s => s.label === 'Started a fresh judge Sprite') && j.steps.some(s => s.label === 'Destroyed the judge Sprite'), 'step labels name the Sprite');
 });
 
 test('a clean page gets no trophy', async () => {
@@ -137,7 +138,7 @@ test('the night shift notices what changed', async () => {
   const list = path.join(dataDir, 'mine.json'); fs.writeFileSync(list, JSON.stringify([{ name: 'Mine', url: 'https://a.example/' }]));
   const a = await nightRun(shop, list); assert.equal(a.visits[0].change, null); assert.match(a.line, /1 is heading for a trophy: Mine/);
   await new Promise(r => setTimeout(r, 3)); page.wordsFirstScreen = 40;
-  const b = await nightRun(shop, list); assert.equal(b.visits[0].change, 'fixed'); assert.match(b.line, /Nothing to engrave/);
+  const b = await nightRun(shop, list); assert.equal(b.visits[0].change, 'fixed'); assert.match(b.line, /^Visited 1 of my own projects\. Nothing to engrave\. It opens the live pages only, not the code\.$/);
 });
 
 test('every finding has a fix', () => { for (const r of ORDER) assert.ok(FIX[r], r); });

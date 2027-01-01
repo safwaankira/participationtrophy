@@ -3,6 +3,7 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { FIX, FIX_ASLEEP } from '../src/shop.mjs';
 import { evaluate, findings, verdict, checkLine, copiesExample, CLERK_EXAMPLES, template, cleanLine, pickFlop, ORDER, THRESHOLDS, FLOP_POOL, DEFAULT_TITLES, isDefaultTitle } from '../src/verdict.mjs';
 
 const flops = JSON.parse(fs.readFileSync(new URL('../data/flops.json', import.meta.url), 'utf8'));
@@ -285,5 +286,18 @@ describe('sleeping host', () => {
     assert.equal(e.checked.find(c => c.check === 'no_preview').result, "couldn't tell");
     assert.equal(e.checked.find(c => c.check === 'no_live_page').result, 'passed');
     for (const v of [0, 1]) assert.ok(!/undefined/.test(template('slow', e.findings[0].evidence, v).clerk));
+  });
+});
+
+describe('written clerk lines', () => {
+  const EV = { broken_page: [{ status: 500 }, { emptyAtSeconds: 10 }, {}], locked_door: [{ evidence: ['Sign in'] }], slow: [{ seconds: 7.2 }, { asleep: true, seconds: 9 }], too_much_to_read: [{ words: 240 }], missing_piece: [{ count: 2, checked: 15, status: 404 }], no_live_page: [{}], one_day_build: [{ commits: 1, hours: 0 }, { commits: 48, hours: 9.4 }], made_up_user: [{}], unproven_claim: [{}], sideways_scroll: [{ tooWidePx: 40 }], default_title: [{ title: 'Vite App' }, {}], no_preview: [{}] };
+  const runs = s => { const w = s.toLowerCase().match(/[a-z']+/g) || []; return new Set(w.slice(3).map((x, i) => `${w[i]} ${w[i + 1]} ${w[i + 2]} ${x}`)); };
+  test('every one passes checkLine and shares no four-word run with the fix box', () => {
+    for (const [reason, list] of Object.entries(EV)) for (const e of list) for (const v of [0, 1]) {
+      const t = template(reason, e, v);
+      assert.ok(checkLine(t.clerk, [e]).ok, `${reason} ${v}: ${t.clerk}`);
+      const fix = runs(e.asleep ? FIX_ASLEEP : FIX[reason]);
+      assert.ok(![...runs(t.clerk)].some(r => fix.has(r)), `${reason} ${v} repeats the fix: ${t.clerk}`);
+    }
   });
 });
