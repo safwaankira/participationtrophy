@@ -31,6 +31,13 @@ function fillShelf() {
     prev.disabled = row.scrollLeft < 8;
     next.disabled = row.scrollLeft + row.clientWidth > row.scrollWidth - 8;
     shelf.classList.toggle('more-left', !prev.disabled); shelf.classList.toggle('more-right', !next.disabled);
+    // Desktop: a trophy that overlaps a shown arrow's button is hidden (CSS .under-arrow).
+    const wide = innerWidth > 820, box = shelf.getBoundingClientRect(), edge = 62; // arrow: 16px inset + 46px wide
+    for (const li of row.children) {
+      const parts = [li.querySelector('img'), li.querySelector('.tag span')].filter(Boolean).map(e => e.getBoundingClientRect());
+      const left = Math.min(...parts.map(r => r.left)), right = Math.max(...parts.map(r => r.right)); // what is drawn, not the 132px slot
+      li.classList.toggle('under-arrow', wide && ((!next.disabled && right > box.right - edge) || (!prev.disabled && left < box.left + edge)));
+    }
   };
   const go = d => row.scrollBy({ left: d * row.clientWidth * .8, behavior: calm ? 'auto' : 'smooth' });
   prev.onclick = () => go(-1); next.onclick = () => go(1);

@@ -8,7 +8,10 @@ button,input{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
 .quiet{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .nowrap{white-space:nowrap}
-.top,.shop{background:var(--field);transition:background-color .45s ease}
+/* --field is a registered colour, so it eases itself and everything drawn from it (backgrounds, the shelf fades) moves together */
+@property --field{syntax:'<color>';inherits:true;initial-value:#1B3273}
+:root{transition:--field .45s ease}
+.top,.shop{background:var(--field)}
 .top{display:flex;justify-content:space-between;align-items:baseline;gap:20px;padding:22px 44px 0}
 .top h1{font-size:22px;font-weight:800;letter-spacing:-.025em}
 .top p{font-weight:550}
@@ -89,6 +92,8 @@ a{color:inherit;font-weight:650;text-underline-offset:4px}
 .shelf::before{left:0;background:linear-gradient(to left,transparent,color-mix(in srgb,var(--field),#000 16%) 30%)}
 .shelf::after{right:0;background:linear-gradient(to right,transparent,color-mix(in srgb,var(--field),#000 16%) 30%)}
 .shelf.more-left::before,.shelf.more-right::after{display:block}
+/* a trophy partly under an arrow is hidden whole, so no half-cut label shows beside the button */
+#row li{transition:opacity .2s}#row li.under-arrow{opacity:0}#row li.under-arrow:focus-within{opacity:1}
 }
 
 /* below */
@@ -114,7 +119,7 @@ a{color:inherit;font-weight:650;text-underline-offset:4px}
  .stage{grid-template-columns:minmax(0,1fr);justify-items:center;padding:18px 0 34px}.hero{width:min(330px,88vw)}.story{width:100%}
  .back{grid-template-columns:minmax(0,1fr);padding:48px 20px 60px}.how{order:0}.note{order:1}#proof{gap:18px 34px}#proof dd{font-size:44px}
 }
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){:root,*,*::before,*::after{animation:none!important;transition:none!important}}
 .top h1,.top p{white-space:nowrap}
 @media (max-width:820px){.top{gap:12px}.top h1{font-size:17px}.top p{font-size:13px}.slipurl{font-size:15px!important}}
 @media (max-width:350px){.top p{display:none}}

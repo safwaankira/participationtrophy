@@ -334,3 +334,13 @@ test('a model whose key is refused (401) is left alone like one with no credit',
   assert.equal(asked, 1);
   assert.equal(shop.proof().engravingBy, 'written lines');
 });
+
+test('the served night note takes each link from mine.json by name, falling back to the stored one', async () => {
+  const { withCurrentLinks } = await import('../src/nightly.mjs');
+  const night = { at: 1, line: 'Visited 2 of my own projects. Nothing to engrave.', visits: [{ name: 'Participation Trophy', url: 'https://old.example/' }, { name: 'Gone', url: 'https://gone.example/' }] };
+  const mine = [{ name: 'Participation Trophy', url: 'https://participationtrophy.fly.dev/' }];
+  const out = withCurrentLinks(night, mine);
+  assert.deepEqual(out.visits.map(v => v.url), ['https://participationtrophy.fly.dev/', 'https://gone.example/']);
+  assert.equal(night.visits[0].url, 'https://old.example/', 'the stored note is not changed');
+  assert.equal(withCurrentLinks(null, mine), null);
+});

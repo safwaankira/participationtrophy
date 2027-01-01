@@ -19,3 +19,11 @@ export async function nightRun(shop, listPath) {
   shop.addNight(note);
   return note;
 }
+
+/** The night note as served: each project's link comes from mine.json by name (so a moved
+ *  project shows its current address), falling back to the stored one. The stored note is untouched. */
+export function withCurrentLinks(night, mine) {
+  if (!night) return night;
+  const now = new Map((mine || []).map(m => [m.name, m.url]));
+  return { ...night, visits: (night.visits || []).map(v => ({ ...v, url: now.get(v.name) || v.url })) };
+}

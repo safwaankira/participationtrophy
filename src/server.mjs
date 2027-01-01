@@ -6,7 +6,7 @@ import { createShop, visitorAddress, describeHeaders } from './shop.mjs';
 import { publicKey, signedVisitor } from './visitor.mjs';
 import { sprites, local } from './driver.mjs';
 import { githubGet, askClerk } from './connectors.mjs';
-import { nightRun } from './nightly.mjs';
+import { nightRun, withCurrentLinks } from './nightly.mjs';
 import { createMatcher } from './pinecone.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -14,6 +14,7 @@ const onSprite = process.env.JUDGE_DRIVER === 'sprites';
 const dataDir = process.env.DATA_DIR || path.join(root, 'var');
 const book = JSON.parse(fs.readFileSync(path.join(root, 'data/flops.json'), 'utf8'));
 const samplePath = path.join(root, 'data/sample.json');
+const mine = JSON.parse(fs.readFileSync(path.join(root, 'data/mine.json'), 'utf8'));
 const accuracyPath = path.join(root, 'data/accuracy.json');
 // Precision as checked by an AI reviewer (see README), written by the accuracy run. Shown only when the file exists.
 const accuracy = () => { try { return { accuracy: JSON.parse(fs.readFileSync(accuracyPath, 'utf8')) }; } catch { return {}; } };
@@ -59,7 +60,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, await nightRun(shop, path.join(root, 'data/mine.json')));
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return json(res, 405, { message: 'Not here.' });
-    if (p === '/api/cabinet') return json(res, 200, { ...book, night: shop.lastNight(), proof: shop.proof(), ...accuracy() });
+    if (p === '/api/cabinet') return json(res, 200, { ...book, night: withCurrentLinks(shop.lastNight(), mine), proof: shop.proof(), ...accuracy() });
     if (p === '/api/proof') return json(res, 200, shop.proof());
     if (p === '/api/sample') return fs.existsSync(samplePath) ? json(res, 200, JSON.parse(fs.readFileSync(samplePath, 'utf8'))) : json(res, 404, { message: 'No sample yet.' });
     const m = /^\/api\/inspect\/([0-9a-f]{32})(?:\/shot\/(desktop|phone))?$/.exec(p);
