@@ -1,29 +1,33 @@
 {
- "id": "35f7997224bd4260f0e707dac5b80156",
- "at": 1798758197252,
+ "id": "783a0ecd5e8853dd4cd0bd2ea709025e",
+ "at": 1798765125711,
  "kind": "visitor",
  "state": "done",
  "url": "https://github.com/safwaankira/participationtrophy",
  "steps": [
   {
-   "label": "Read the repo: 48 commits",
-   "ms": 1038
+   "label": "Read the repo: 51 commits",
+   "ms": 1111
   },
   {
-   "label": "Hired a fresh judge",
-   "ms": 1918
+   "label": "Started a fresh judge Sprite",
+   "ms": 778
   },
   {
    "label": "Judge looked at the page",
-   "ms": 6366
+   "ms": 9315
   },
   {
    "label": "Developed the photos",
-   "ms": 59
+   "ms": 40
   },
   {
-   "label": "Let the judge go",
-   "ms": 890
+   "label": "Destroyed the judge Sprite",
+   "ms": 216
+  },
+  {
+   "label": "Engraved the plate",
+   "ms": 3581
   }
  ],
  "title": "participationtrophy",
@@ -34,12 +38,12 @@
  "trophy": {
   "reason": "one_day_build",
   "award": "ONE NIGHT ONLY!",
-  "say": "All 48 commits landed within 9.4 hours.",
+  "say": "All 51 commits landed within 10.8 hours.",
   "evidence": {
-   "commits": 48,
-   "hours": 9.4,
+   "commits": 51,
+   "hours": 10.8,
    "first": "2026-12-31T13:31:55.000Z",
-   "last": "2026-12-31T22:58:03.000Z"
+   "last": "2027-01-01T00:17:39.000Z"
   },
   "flop": {
    "id": "lastday",
@@ -49,9 +53,9 @@
    "rule": "File a working version early, then improve it in public.",
    "topper": "clock"
   },
-  "source": "template"
+  "source": "model"
  },
- "clerk": "48 commits inside 9.4 hours. File early next time and improve it in public.",
+ "clerk": "Ten point eight hours for fifty-one commits. I'd call that a rush job.",
  "fix": "Send a working version early, then keep improving it.",
  "also": [],
  "couldNotTell": [],
@@ -69,12 +73,12 @@
   {
    "check": "slow",
    "result": "passed",
-   "value": 137
+   "value": 202
   },
   {
    "check": "too_much_to_read",
    "result": "passed",
-   "value": 145
+   "value": 148
   },
   {
    "check": "missing_piece",
@@ -88,15 +92,15 @@
   {
    "check": "no_live_page",
    "result": "passed",
-   "value": "https://participationtrophy-b6vdx.sprites.app/"
+   "value": "https://participationtrophy.fly.dev/"
   },
   {
    "check": "one_day_build",
    "result": "flagged",
    "value": {
-    "commits": 48,
-    "days": 1,
-    "hours": 9.4
+    "commits": 51,
+    "days": 2,
+    "hours": 10.8
    }
   },
   {
@@ -125,7 +129,7 @@
    "check": "no_preview",
    "result": "passed",
    "value": {
-    "ogImage": "https://participationtrophy-b6vdx.sprites.app/og.png",
+    "ogImage": "https://participationtrophy.fly.dev/og.png",
     "twitterImage": null,
     "ogTitle": true
    }
