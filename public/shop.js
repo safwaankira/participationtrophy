@@ -271,7 +271,8 @@ const shop = await (await fetch('/api/cabinet')).json();
 flops = shop.flops;
 $('#record').textContent = `My ${shop.contests} contests. Won ${shop.prizes}.`;
 fillShelf();
-pick('mutant', false);
+// A link sent before this list arrived keeps its place: the opening trophy never covers a judging or a result.
+if (!token) pick('mutant', false);
 
 const fact = (n, label) => el('div', {}, el('dt', { textContent: label }), el('dd', { textContent: n }));
 function drawProof(p, acc) {
