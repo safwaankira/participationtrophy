@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from '../judge/node_modules/playwright/index.mjs';
 import { visit } from '../judge/visit.mjs';
-import { findings } from '../src/verdict.mjs';
+import { findings, cleanLine } from '../src/verdict.mjs';
 
 const args = process.argv.slice(2);
 const opt = n => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
@@ -74,6 +74,26 @@ async function main() {
         record(name, ok && !errors.length ? 'PASS' : 'FAIL', { reachedResult: ok, consoleErrors: errors });
       }
       await page.screenshot({ path: path.join(out, `verify-${w}x${h}.png`) });
+      await page.close();
+    }
+
+    // 3b. A passed project reads as good news, and "couldn't tell" is never counted as passed.
+    //     The shop's answers are stood in for here; only the page is under test.
+    const CHECKS = ['broken_page', 'locked_door', 'slow', 'too_much_to_read', 'missing_piece', 'made_up_user', 'sideways_scroll', 'default_title', 'no_preview'];
+    for (const [w, h] of VIEWS) for (const unsure of [0, 1]) {
+      const page = await browser.newPage({ viewport: { width: w, height: h } });
+      await page.route('**/api/inspect', r => r.fulfill({ status: 202, json: { id: 'x' } }));
+      await page.route('**/api/inspect/x', r => r.fulfill({ json: { state: 'done', url: 'https://a.example', title: 'Example', trophy: null, clerk: cleanLine(0), steps: [], shots: [], also: [], couldNotTell: [],
+        checked: CHECKS.map((check, i) => ({ check, result: i === 4 && unsure ? "couldn't tell" : 'passed' })) } }));
+      await page.goto(base + '/', { waitUntil: 'load' });
+      await page.fill('#url', 'https://a.example'); await page.click('.go');
+      let text = '', lines = 0;
+      try { await page.waitForSelector('#result', { timeout: 10000 }); text = await page.innerText('#result'); await page.click('.passed summary'); lines = await page.locator('.passed li:visible').count(); } catch { /* reported below */ }
+      const ok = unsure ? /Nothing wrong found/.test(text) && /8 checks passed, 1 it couldn't tell/.test(text) && lines === 8
+        : /You passed/.test(text) && /See the 9 checks you passed/.test(text) && lines === 9;
+      record(`passed project at ${w}x${h}${unsure ? ', one check unsure' : ''}`, ok ? 'PASS' : 'FAIL', { lines });
+      await sleep(600);
+      await page.screenshot({ path: path.join(out, `passed-${unsure}-${w}x${h}.png`) });
       await page.close();
     }
   } finally { await browser.close(); }

@@ -307,8 +307,8 @@ const GENERIC = [
   () => ({ award: 'HONOURABLE MENTION', clerk: 'Not the worst I have seen this week. Not the best either.' }),
 ];
 const CLEAN = [
-  'Nothing to engrave. It loaded, it let me in, it told the truth. Bad for business.',
-  'No trophy. The judge got in, saw it work and found nothing dead. Come back when it breaks.',
+  'Good news. The judge checked your first screen, links, and any repo README or dates, and found none of its usual faults.',
+  'I can set the chisel down. The judge found none of its faults on your first screen, links, or repo README and dates.',
 ];
 const q = s => (s ? `"${String(s).slice(0, 40)}"` : 'a sign-in');
 

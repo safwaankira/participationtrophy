@@ -130,6 +130,22 @@ function drawSlip(steps, running) {
   $('#slip').replaceChildren(...items);
 }
 
+// What each check means when it went right, for the list under a passed project.
+const WENT_RIGHT = {
+  broken_page: 'Page loads fine', locked_door: 'Usable without sign-in, wallet or password',
+  slow: 'Shows something useful within 5 seconds', too_much_to_read: '180 words or fewer on the first screen',
+  missing_piece: 'No dead links among the first ones it tried', no_live_page: 'Repo has a working demo link',
+  one_day_build: 'Commits span more than one day', made_up_user: 'Nothing says users or data are made up',
+  unproven_claim: 'No number in the README without proof near it', sideways_scroll: 'Fits a phone without sideways scroll',
+  default_title: 'Browser tab has its own name', no_preview: 'Link shows a picture when shared',
+};
+// Only checks that really passed are counted. A fork's commit dates are not its maker's, so that one is left out.
+function passedChecks(r) {
+  const ran = (r.checked || []).filter(c => c.result !== 'passed (fork)');
+  const passed = ran.filter(c => /^passed/.test(c.result));
+  return { passed, unsure: ran.length - passed.length };
+}
+
 function showResult(r) {
   $('#sliptitle').textContent = r.recorded ? `Recorded ${niceDate(r.recorded)}` : 'Judged';
   $('#again').hidden = false;
@@ -137,6 +153,7 @@ function showResult(r) {
   press('');
   const name = r.title || r.url;
   const t = r.trophy;
+  let base = name;
   const stage = $('#stage');
   const photos = el('div', { className: 'photos' }, ...(r.shots || []).map(s =>
     el('figure', {}, el('img', { src: s.src, alt: s.alt, loading: 'eager' }), el('figcaption', { textContent: s.caption || (t ? t.say : 'What the judge saw') }))));
@@ -155,14 +172,25 @@ function showResult(r) {
     take.onclick = () => download(t, name, r.clerk, take);
     story.append(photos, take);
   } else {
+    const { passed, unsure } = passedChecks(r);
+    const n = passed.length;
+    base = !n ? 'Not judged' : unsure ? name : 'ALL CLEAR';
+    const see = el('button', { type: 'button', className: 'sample', textContent: 'See a losing trophy (replay)' });
+    see.onclick = playSample;
     story.append(
-      el('p', { className: 'plate' }, el('small', { textContent: name }), r.couldNotOpen ? 'Not judged' : 'No trophy for you'),
-      el('p', { className: 'said', textContent: r.clerk }),
-      ...(r.checked && !(r.couldNotTell || []).length ? [el('p', { className: 'fix', textContent: `Passed all ${r.checked.length} checks.` })] : []), photos);
+      el('p', { className: 'plate' }, el('small', { textContent: name }), !n ? 'Not judged' : unsure ? 'Nothing wrong found' : 'You passed. Off you go.'),
+      el('p', { className: 'said', textContent: n ? r.clerk : "The judge couldn't get a proper look, so it isn't saying either way." }),
+      ...(n ? [el('details', { className: 'passed' },
+        el('summary', { textContent: unsure ? `${n} checks passed, ${unsure} it couldn't tell` : `See the ${n} checks you passed` }),
+        el('ul', {}, ...passed.map(c => el('li', { textContent: WENT_RIGHT[c.check] || c.check }))))] : []),
+      photos, see);
   }
+  const more = el('button', { type: 'button', className: 'take more', textContent: 'Judge another' });
+  more.onclick = () => $('#again').click();
+  story.append(more);
   if (r.also && r.also.length) story.append(el('p', { className: 'why', textContent: `Also spotted: ${r.also.join(' ')}` }));
   stage.replaceChildren(
-    hero(t ? (t.flop ? t.flop.topper : 'blank') : 'emptyframe', '', t ? name : 'Next time', true), story);
+    hero(t ? (t.flop ? t.flop.topper : 'blank') : 'emptyframe', '', base, true), story);
   if (innerWidth <= 820) stage.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   story.focus({ preventScroll: true });
 }
@@ -241,7 +269,7 @@ $('#sample').onclick = playSample;
 $('#again').onclick = () => { backToPad(''); $('#url').focus(); };
 const shop = await (await fetch('/api/cabinet')).json();
 flops = shop.flops;
-$('#record').textContent = `${shop.contests} contests entered. ${shop.prizes} won.`;
+$('#record').textContent = `My ${shop.contests} contests. Won ${shop.prizes}.`;
 fillShelf();
 pick('mutant', false);
 

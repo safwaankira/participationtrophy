@@ -137,3 +137,10 @@ a{color:inherit;font-weight:650;text-underline-offset:4px}
 .trophy[aria-pressed=true]::before{background:var(--gold)}.trophy:focus-visible{outline-color:var(--gold)}
 .hero{filter:drop-shadow(16px 10px 22px rgba(0,0,0,.38))}
 .hero::before{background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent)}
+
+/* a passed project: the checks, folded; "Judge another" in reach on a phone */
+.passed{margin-top:18px;background:var(--cream);color:var(--ink);border-radius:14px;width:fit-content;max-width:100%}
+.passed summary{cursor:pointer;font-weight:650;padding:13px 17px;border-radius:14px}
+.passed ul{padding:0 17px 14px}.passed li{padding:6px 0;border-top:1px solid rgba(21,18,14,.16);font-size:16px}
+.stage .sample{display:block}
+.more{display:none}@media (max-width:820px){.more{display:block}}
